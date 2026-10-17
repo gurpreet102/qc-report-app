@@ -675,6 +675,7 @@ const AUDIT_DATA = [
     {
         category: { en: "Counters", hi: "काउंटर (Counters)" },
         items: [
+            ...(!isVisitMode ? [{ en: "Maintain cleanliness at the counters.", hi: "काउंटर पर सफाई रखें।" }] : []),
             { en: "Ensure all sewadars wear headcovers, aprons, and gloves.", hi: "सभी सेवादार सिर का कपड़ा, एप्रन और दस्ताने पहनें।" },
             { en: "Keep counters free of surplus coupons.", hi: "काउंटर पर अतिरिक्त कूपन न जमा न होने दें।" },
             { en: "Ensure coupons are torn properly.", hi: "कूपन सही तरीके से फाड़े जाएं।" },
@@ -685,7 +686,9 @@ const AUDIT_DATA = [
     {
         category: { en: "Washing Area", hi: "बर्तन धुलाई की जगह (Washing Area)" },
         items: [
+            ...(!isVisitMode ? [{ en: "Soap Stain on utensils.", hi: "बर्तनों पर साबुन का दाग न रहे।" }] : []),
             { en: "Ensure all utensils are fully dried before reuse.", hi: "दोबारा इस्तेमाल से पहले बर्तन पूरी तरह सूखे हों।" },
+            ...(!isVisitMode ? [{ en: "Ensure proper cleanliness and hygiene around and behind the utensil washing station.", hi: "बर्तन धोने वाली जगह के आसपास और पीछे अच्छी सफाई रखें।" }] : []),
             ...(isVisitMode ? [{ en: "Big utensils are cleaned regularly.", hi: "बड़े बर्तनों की सफाई नियमित रूप से की जाती है।" }] : [])
         ]
     },
@@ -694,6 +697,7 @@ const AUDIT_DATA = [
         items: [
             ...(!isVisitMode ? [{ en: "Maintain orderly line management for smooth crowd flow.", hi: "भीड़ न हो, इसके लिए लाइन सही बनवाएं।" }] : []),
             { en: "Ensure adequate supply and availability of extra utensils.", hi: "जरूरत के हिसाब से एक्स्ट्रा बर्तन मौजूद रहें।" },
+            ...(!isVisitMode ? [{ en: "Keep water tanks and drinking glasses covered at all times.", hi: "पानी की टंकी और गिलास हमेशा ढके रहें।" }] : []),
             { en: "Keep all tables wiped and clean.", hi: "सभी tables पोंछकर साफ रखें।" },
             { en: "Ensure seating mats are available and neatly arranged.", hi: "बैठने की चटाइयां साफ और सही बिछी हों।" },
             { en: "Verify that signboards are accurately positioned at their respective counters.", hi: "साइनबोर्ड अपने सही काउंटर पर लगे हों।" },
@@ -723,9 +727,46 @@ const AUDIT_DATA = [
         category: { en: "Pre Cooking", hi: "खाना बनाने की तैयारी (Pre Cooking)" },
         items: [
             { en: "Keep food preparation and cutting tables thoroughly sanitized.", hi: "सब्जी काटने और तैयारी वाली मेज पूरी तरह साफ रखें।" },
+            ...(!isVisitMode ? [
+                { en: "Ensure knives, peelers, and prep tools are washed before use.", hi: "चाकू, छिलनी और सामान इस्तेमाल से पहले धो लें।" },
+                { en: "Clean and sanitize mixers and grinders after each use.", hi: "मिक्सर-ग्राइंडर इस्तेमाल के बाद तुरंत साफ करें।" },
+                { en: "Regularly inspect and monitor deep freezer for cleanliness.", hi: "डीप फ्रीजर की सफाई रोज चेक करें।" },
+                { en: "Raw Vegetable inspection and quality control.", hi: "कच्ची सब्जियों की जांच करें कि वे ठीक हैं या नहीं।" }
+            ] : []),
             { en: "Ensure all pre-cooking sewadars wear head covers.", hi: "तैयारी करने वाले सभी सेवादार सिर ढककर रखें।" }
         ]
     },
+    ...(!isVisitMode ? [{
+        category: { en: "Floor & Canteen Area", hi: "फर्श और कैंटीन (Floor & Canteen)" },
+        items: [
+            { en: "Keep floors clean and well-maintained.", hi: "फर्श एकदम साफ रखें।" },
+            { en: "Wipe up any spills immediately to prevent hazards.", hi: "कुछ भी गिरने पर तुरंत पोंछें ताकि कोई फिसले नहीं।" },
+            { en: "Ensure ceiling fans are dust-free and clean.", hi: "छत के पंखे साफ हों, धूल न जमी हो।" },
+            { en: "Turn off lights and fans when areas are not in use to conserve energy.", hi: "जरूरत न होने पर लाइट और पंखे बंद रखें।" },
+            { en: "Maintain adequate and proper lighting throughout the space.", hi: "हर जगह सही रोशनी बनी रहे।" },
+            { en: "Proper shoes must be worn in the cooking and canteen premises.", hi: "कुकिंग एरिया और कैंटीन में सही जूते पहनकर रहें।" },
+            { en: "Observe any hindrance in general movement caused due to layout problem.", hi: "चेक करें कि किसी सामान की वजह से रास्ते में आने-जाने में दिक्कत तो नहीं हो रही।" }
+        ]
+    }] : []),
+    ...(!isVisitMode ? [{
+        category: { en: "General Instructions", hi: "जरूरी बातें (General Instructions)" },
+        items: [
+            { en: "Avoid casual chit chat while performing sewa.", hi: "सेवा के दौरान आपस में अनावश्यक बातचीत न करें।" },
+            { en: "Do not wear aprons outside the canteen area.", hi: "कैंटीन से बाहर एप्रन पहनकर न जाएं।" },
+            { en: "Limited usage of mobile phone during sewa.", hi: "सेवा के दौरान मोबाइल का इस्तेमाल कम से कम करें।" },
+            { en: "Inspect accommodation and washroom areas for cleanliness and hygiene.", hi: "रहने की जगह और टॉयलेट की सफाई चेक करें।" },
+            { en: "Conduct routine cleanliness checks on deep freezers, and verify that all cold storage items are properly labeled with date tag.", hi: "फ्रीजर की सफाई देखें और रखे सामान पर तारीख का टैग चेक करें।" }
+        ]
+    }] : []),
+    ...(!isVisitMode ? [{
+        category: { en: "Safety", hi: "सुरक्षा (Safety)" },
+        items: [
+            { en: "Ensure there are no exposed electrical joints or loose wiring.", hi: "खुले या ढीले बिजली के तार न हों।" },
+            { en: "Keep all gears and moving machinery parts fully covered and guarded.", hi: "मशीनों के चलने वाले हिस्से पूरी तरह ढके हों।" },
+            { en: "Ensure staircase have adequate lighting and visible glow stickers/photoluminescent markings.", hi: "सीढ़ियों पर सही रोशनी और चमकने वाले स्टिकर हों।" },
+            { en: "Keep stairways free of oil and water spills to prevent slips.", hi: "सीढ़ियों पर तेल या पानी न गिरा हो।" }
+        ]
+    }] : []),
     {
         isTasteCategory: true,
         category: { en: "Taste Feedback", hi: "खाने का स्वाद (Taste Feedback)" },
