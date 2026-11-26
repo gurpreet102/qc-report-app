@@ -14,7 +14,6 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
     <script>
-      // Replace these values with your actual project keys
       const firebaseConfig = {
         apiKey: "AIzaSyD1fZFNWY5hbsShHwhq1dWUYpYkizWwekc",
         authDomain: "qc-report-app.firebaseapp.com",
@@ -592,15 +591,31 @@
 <script>
 let currentLang = 'en';
 
+// Admin-controlled settings synced silently from Firestore (defaults preserve original behavior)
+let appSettings = {
+    mandatoryQuestions: true,
+    includeQuestionHeaders: true
+};
+
 // --- MODE DETECTION ---
 const urlParams = new URLSearchParams(window.location.search);
 const isVisitMode = urlParams.get('mode') === 'visit';
 const DRAFT_KEY = isVisitMode ? 'qc_audit_form_draft_visit' : 'qc_audit_form_draft_regular';
 
-// Apply Theme Class for Visit Mode
 if (isVisitMode) {
     document.body.classList.add('mode-visit');
 }
+
+// Subscribe silently to admin settings
+db.collection("settings").doc("formConfig").onSnapshot((doc) => {
+    if (doc.exists) {
+        const data = doc.data();
+        appSettings.mandatoryQuestions = data.mandatoryQuestions !== false;
+        appSettings.includeQuestionHeaders = data.includeQuestionHeaders !== false;
+    }
+}, (error) => {
+    console.warn("Using default form settings:", error);
+});
 
 const UI_TEXT = {
     en: {
@@ -1225,11 +1240,13 @@ function validateForm() {
         if (textarea) textarea.classList.remove('input-error');
         card.classList.remove('card-error');
 
-        if (!status) {
+        // Only require a selection when admin toggle mandatoryQuestions is enabled
+        if (!status && appSettings.mandatoryQuestions) {
             card.classList.add('card-error');
             isValid = false;
             if (!firstErrorElement) firstErrorElement = card;
         } else if (status === 'Not OK' && textarea && !textarea.value.trim()) {
+            // Mandatory remarks for "Not OK" always enforced regardless of toggle
             textarea.classList.add('input-error');
             card.classList.add('card-error');
             isValid = false;
@@ -1239,9 +1256,16 @@ function validateForm() {
 
     if (!isValid && firstErrorElement) {
         firstErrorElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        const errorMsg = currentLang === 'hi' 
-            ? 'कृपया सभी आवश्यक फ़ील्ड भरें, सभी प्रश्नों के उत्तर दें और "ठीक नहीं है" वाले मदों के लिए विवरण लिखें।' 
-            : 'Please complete all header fields, make a selection for every checklist item, and provide remarks for items marked "Not OK".';
+        let errorMsg;
+        if (appSettings.mandatoryQuestions) {
+            errorMsg = currentLang === 'hi' 
+                ? 'कृपया सभी आवश्यक फ़ील्ड भरें, सभी प्रश्नों के उत्तर दें और "ठीक नहीं है" वाले मदों के लिए विवरण लिखें।' 
+                : 'Please complete all header fields, make a selection for every checklist item, and provide remarks for items marked "Not OK".';
+        } else {
+            errorMsg = currentLang === 'hi'
+                ? 'कृपया सभी आवश्यक फ़ील्ड भरें और "ठीक नहीं है" चुने गए मदों के लिए विवरण लिखें।'
+                : 'Please complete all header fields and provide remarks for any items marked "Not OK".';
+        }
         alert(errorMsg);
     }
 
@@ -1288,15 +1312,6 @@ function generateReport() {
         const remarkArea = card.querySelector('textarea');
         const remark = remarkArea ? remarkArea.value.trim() : '';
 
-        allResponsesList.push({
-            category: cat,
-            categoryEn: catEn,
-            item: text,
-            itemEn: textEn,
-            status: status,
-            remark: remark
-        });
-
         if (!categorizedMap[catEn]) {
             categorizedMap[catEn] = {
                 category: cat,
@@ -1307,6 +1322,17 @@ function generateReport() {
                 itemsEn: [],
                 remarks: []
             };
+        }
+
+        if (status) {
+            allResponsesList.push({
+                category: cat,
+                categoryEn: catEn,
+                item: text,
+                itemEn: textEn,
+                status: status,
+                remark: remark
+            });
         }
 
         if (status === 'Not OK') {
@@ -1346,17 +1372,24 @@ function generateReport() {
         notOkCards.forEach(card => {
             const cat = card.getAttribute('data-cat');
             const text = card.getAttribute('data-text');
+            const isTaste = card.getAttribute('data-is-taste') === 'true';
             const remark = card.querySelector('textarea').value.trim();
 
             if (!grouped[cat]) grouped[cat] = [];
-            grouped[cat].push({ text, remark });
+            grouped[cat].push({ text, remark, isTaste });
         });
 
         for (const cat in grouped) {
             report += `📌 *${cat.toUpperCase()}*\n`;
             grouped[cat].forEach(item => {
-                report += ` ❌ ${item.text}\n`;
-                report += `    ➥ 💬 _${currentLang === 'hi' ? 'विवरण' : 'Remark'}:_ ${item.remark}\n`;
+                // Taste items always include their item name; other categories respect includeQuestionHeaders
+                const showItemHeader = item.isTaste || appSettings.includeQuestionHeaders;
+                if (showItemHeader) {
+                    report += ` ❌ ${item.text}\n`;
+                }
+
+                // "Remark" / "विवरण" label removed across both Normal and Visit modes
+                report += `${showItemHeader ? '    ' : ' '}➥ 💬 ${item.remark}\n`;
             });
             report += `\n`;
         }
@@ -1371,7 +1404,7 @@ function generateReport() {
         report += `📝 *${currentLang === 'hi' ? 'सामान्य सुझाव / टिप्पणी' : 'GENERAL FEEDBACK / OBSERVATIONS'}:*\n${generalFeedback}\n\n`;
     }
 
-    // Save Payload to Firestore
+    // Save Payload to Firestore (Backend storage schema completely unchanged)
     const payload = {
         mode: isVisitMode ? 'visit' : 'regular',
         sewadarName: sewadar,
@@ -1400,10 +1433,8 @@ function generateReport() {
         console.error("Error saving report to Firestore:", error);
     });
 
-    // Clear saved local draft on successful submission
     localStorage.removeItem(DRAFT_KEY);
 
-    // Lock form to prevent editing/resubmitting
     lockForm(true);
     document.getElementById('draft-status-msg').innerText = UI_TEXT[currentLang].formLockedMsg;
 
