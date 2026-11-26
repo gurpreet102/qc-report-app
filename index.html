@@ -73,6 +73,20 @@
             --text-muted: #786b5d;
         }
 
+        /* Visit New Mode Theme Overrides (#e4d1d1 Rose-Taupe Shades) */
+        body.mode-visit-new {
+            --bg-body: #f5eded;
+            --surface-card: #e4d1d1;
+            --input-bg: #ede0e0;
+            --input-disabled-bg: #d8c3c3;
+            --border-color: #cbb2b2;
+            --primary: #2b1e1e;
+            --accent: #0284c7;
+            --text-primary: #211616;
+            --text-secondary: #543f3f;
+            --text-muted: #785e5e;
+        }
+
         * {
             box-sizing: border-box;
             margin: 0;
@@ -105,6 +119,10 @@
 
         body.mode-visit header {
             background: rgba(230, 222, 209, 0.95);
+        }
+
+        body.mode-visit-new header {
+            background: rgba(228, 209, 209, 0.95);
         }
 
         .header-title {
@@ -161,8 +179,31 @@
             gap: 12px;
         }
 
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .grid-1 {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
         @media (max-width: 600px) {
-            .grid-3 { grid-template-columns: 1fr; }
+            .grid-3, .grid-2 { grid-template-columns: 1fr; }
+        }
+
+        .canteen-sewadar-card-title {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: var(--primary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border-color);
         }
 
         .meta-field label {
@@ -250,7 +291,7 @@
 
         .check-title {
             font-size: 0.95rem;
-            font-weight: 500;
+            font-weight: 600;
             line-height: 1.45;
             margin-bottom: 12px;
             color: var(--text-primary);
@@ -280,6 +321,55 @@
             text-align: center;
         }
 
+        /* Multi-canteen rows inside visit_new cards */
+        .canteen-matrix-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .canteen-row-block {
+            background: rgba(255, 255, 255, 0.35);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 8px 10px;
+            transition: border-color 0.2s, background-color 0.2s;
+        }
+
+        .canteen-row-block.row-error {
+            border: 2px solid var(--status-notok-border) !important;
+            background-color: #fff5f5 !important;
+        }
+
+        .canteen-row-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .canteen-tag {
+            min-width: 44px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: var(--primary);
+            background: var(--input-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 6px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .canteen-row-controls .btn-group {
+            flex: 1;
+            gap: 6px;
+        }
+
+        .canteen-row-controls .status-btn {
+            height: 40px;
+            font-size: 0.78rem;
+        }
+
         .status-btn:disabled {
             opacity: 0.6;
             cursor: not-allowed;
@@ -306,19 +396,19 @@
 
         .remarks-box {
             display: none;
-            margin-top: 12px;
+            margin-top: 10px;
         }
 
         .remarks-box textarea {
             width: 100%;
-            padding: 12px;
+            padding: 10px 12px;
             background: var(--input-bg);
             border: 1px solid var(--border-color);
             border-radius: 8px;
             font-size: 0.85rem;
             color: var(--text-primary);
             resize: vertical;
-            min-height: 65px;
+            min-height: 58px;
             outline: none;
         }
 
@@ -383,6 +473,10 @@
 
         body.mode-visit .footer-bar {
             background: rgba(230, 222, 209, 0.95);
+        }
+
+        body.mode-visit-new .footer-bar {
+            background: rgba(228, 209, 209, 0.95);
         }
 
         .footer-btn-container {
@@ -544,6 +638,10 @@
         </div>
     </div>
 
+    <div class="card" id="canteen-sewadars-card" style="display: none;">
+        <!-- Designated Canteen Sewadars rendered here in visit_new mode -->
+    </div>
+
     <div id="checklist-root"></div>
 
     <div class="card general-feedback-box">
@@ -599,10 +697,19 @@ let appSettings = {
 
 // --- MODE DETECTION ---
 const urlParams = new URLSearchParams(window.location.search);
-const isVisitMode = urlParams.get('mode') === 'visit';
-const DRAFT_KEY = isVisitMode ? 'qc_audit_form_draft_visit' : 'qc_audit_form_draft_regular';
+const modeParam = (urlParams.get('mode') || '').trim().toLowerCase();
+const isVisitNewMode = modeParam === 'visit_new';
+const isVisitMode = modeParam === 'visit';
+const isAnyVisitMode = isVisitMode || isVisitNewMode;
+const CANTEENS_LIST = ['1', '2', '3', '4', '5', '6'];
 
-if (isVisitMode) {
+const DRAFT_KEY = isVisitNewMode
+    ? 'qc_audit_form_draft_visit_new'
+    : (isVisitMode ? 'qc_audit_form_draft_visit' : 'qc_audit_form_draft_regular');
+
+if (isVisitNewMode) {
+    document.body.classList.add('mode-visit-new');
+} else if (isVisitMode) {
     document.body.classList.add('mode-visit');
 }
 
@@ -619,7 +726,7 @@ db.collection("settings").doc("formConfig").onSnapshot((doc) => {
 
 const UI_TEXT = {
     en: {
-        title: isVisitMode ? "QC Visit Report" : "QC Report",
+        title: isAnyVisitMode ? "QC Visit Report" : "QC Report",
         sewadarLabel: "Sewadar Name *",
         sewadarPlaceholder: "Enter sewadar name",
         canteenLabel: "Canteen Number *",
@@ -629,10 +736,14 @@ const UI_TEXT = {
         slotSelectDefault: "Select Slot...",
         dicNameLabel: "DIC Name *",
         dicNamePlaceholder: "Enter DIC name",
+        canteenSewadarsHeader: "Designated Canteen Sewadars (C-1 to C-6)",
+        canteenSewadarFieldLabel: (c) => `C-${c} Sewadar Name`,
+        canteenSewadarFieldPlaceholder: (c) => `Enter C-${c} sewadar name`,
         btnOk: "✓ OK",
         btnNotOk: "✕ Not OK",
         btnNa: "Not Available",
         remarkPlaceholder: "Reason / Remarks / Suggestion...",
+        canteenRemarkPlaceholder: (c) => `C-${c} Reason / Remarks / Suggestion...`,
         generalFeedbackLabel: "Feedback / Suggestion / Observation",
         generalFeedbackPlaceholder: "Enter any general feedback, observations, or suggestions (Optional)",
         generateBtn: "Generate Report",
@@ -652,7 +763,7 @@ const UI_TEXT = {
         formLockedMsg: "Report submitted! Form locked to prevent editing."
     },
     hi: {
-        title: isVisitMode ? "QC विजिट रिपोर्ट" : "QC रिपोर्ट",
+        title: isAnyVisitMode ? "QC विजिट रिपोर्ट" : "QC रिपोर्ट",
         sewadarLabel: "सेवादार का नाम *",
         sewadarPlaceholder: "सेवादार का नाम लिखें",
         canteenLabel: "कैंटीन नंबर *",
@@ -662,10 +773,14 @@ const UI_TEXT = {
         slotSelectDefault: "स्लॉट चुनें...",
         dicNameLabel: "डीआईसी का नाम *",
         dicNamePlaceholder: "डीआईसी का नाम लिखें",
+        canteenSewadarsHeader: "कैंटीन अनुसार सेवादार के नाम (C-1 से C-6)",
+        canteenSewadarFieldLabel: (c) => `C-${c} सेवादार का नाम`,
+        canteenSewadarFieldPlaceholder: (c) => `C-${c} सेवादार का नाम लिखें`,
         btnOk: "✓ सब ठीक है",
         btnNotOk: "✕ ठीक नहीं है",
         btnNa: "उपलब्ध नहीं",
         remarkPlaceholder: "क्या कमी है या क्या सुधार चाहिए लिखें...",
+        canteenRemarkPlaceholder: (c) => `C-${c} में क्या कमी है या क्या सुधार चाहिए लिखें...`,
         generalFeedbackLabel: "सुझाव / टिप्पणी / अवलोकन",
         generalFeedbackPlaceholder: "कोई सामान्य सुझाव या टिप्पणी लिखें (वैकल्पिक)",
         generateBtn: "रिपोर्ट बनाएं",
@@ -690,29 +805,29 @@ const AUDIT_DATA = [
     {
         category: { en: "Counters", hi: "काउंटर (Counters)" },
         items: [
-            ...(!isVisitMode ? [{ en: "Maintain cleanliness at the counters.", hi: "काउंटर पर सफाई रखें।" }] : []),
+            ...(!isAnyVisitMode ? [{ en: "Maintain cleanliness at the counters.", hi: "काउंटर पर सफाई रखें।" }] : []),
             { en: "Ensure all sewadars wear headcovers, aprons, and gloves.", hi: "सभी सेवादार सिर का कपड़ा, एप्रन और दस्ताने पहनें।" },
             { en: "Keep counters free of surplus coupons.", hi: "काउंटर पर अतिरिक्त कूपन न जमा न होने दें।" },
             { en: "Ensure coupons are torn properly.", hi: "कूपन सही तरीके से फाड़े जाएं।" },
             { en: "Maintain courteous and respectful behavior toward the sangat.", hi: "संगत के साथ प्यार और आदर से बात करें।" },
-            ...(isVisitMode ? [{ en: "Counters from inside are clean and neatly stacked", hi: "काउंटर अंदर से साफ हैं और करीने से रखे गए हैं।" }] : [])
+            ...(isAnyVisitMode ? [{ en: "Counters from inside are clean and neatly stacked", hi: "काउंटर अंदर से साफ हैं और करीने से रखे गए हैं।" }] : [])
         ]
     },
     {
         category: { en: "Washing Area", hi: "बर्तन धुलाई की जगह (Washing Area)" },
         items: [
-            ...(!isVisitMode ? [{ en: "Soap Stain on utensils.", hi: "बर्तनों पर साबुन का दाग न रहे।" }] : []),
+            ...(!isAnyVisitMode ? [{ en: "Soap Stain on utensils.", hi: "बर्तनों पर साबुन का दाग न रहे।" }] : []),
             { en: "Ensure all utensils are fully dried before reuse.", hi: "दोबारा इस्तेमाल से पहले बर्तन पूरी तरह सूखे हों।" },
-            ...(!isVisitMode ? [{ en: "Ensure proper cleanliness and hygiene around and behind the utensil washing station.", hi: "बर्तन धोने वाली जगह के आसपास और पीछे अच्छी सफाई रखें।" }] : []),
-            ...(isVisitMode ? [{ en: "Big utensils are cleaned regularly.", hi: "बड़े बर्तनों की सफाई नियमित रूप से की जाती है।" }] : [])
+            ...(!isAnyVisitMode ? [{ en: "Ensure proper cleanliness and hygiene around and behind the utensil washing station.", hi: "बर्तन धोने वाली जगह के आसपास और पीछे अच्छी सफाई रखें।" }] : []),
+            ...(isAnyVisitMode ? [{ en: "Big utensils are cleaned regularly.", hi: "बड़े बर्तनों की सफाई नियमित रूप से की जाती है।" }] : [])
         ]
     },
     {
         category: { en: "Eating Area", hi: "खाने की जगह (Eating Area)" },
         items: [
-            ...(!isVisitMode ? [{ en: "Maintain orderly line management for smooth crowd flow.", hi: "भीड़ न हो, इसके लिए लाइन सही बनवाएं।" }] : []),
+            ...(!isAnyVisitMode ? [{ en: "Maintain orderly line management for smooth crowd flow.", hi: "भीड़ न हो, इसके लिए लाइन सही बनवाएं।" }] : []),
             { en: "Ensure adequate supply and availability of extra utensils.", hi: "जरूरत के हिसाब से एक्स्ट्रा बर्तन मौजूद रहें।" },
-            ...(!isVisitMode ? [{ en: "Keep water tanks and drinking glasses covered at all times.", hi: "पानी की टंकी और गिलास हमेशा ढके रहें।" }] : []),
+            ...(!isAnyVisitMode ? [{ en: "Keep water tanks and drinking glasses covered at all times.", hi: "पानी की टंकी और गिलास हमेशा ढके रहें।" }] : []),
             { en: "Keep all tables wiped and clean.", hi: "सभी tables पोंछकर साफ रखें।" },
             { en: "Ensure seating mats are available and neatly arranged.", hi: "बैठने की चटाइयां साफ और सही बिछी हों।" },
             { en: "Verify that signboards are accurately positioned at their respective counters.", hi: "साइनबोर्ड अपने सही काउंटर पर लगे हों।" },
@@ -720,14 +835,14 @@ const AUDIT_DATA = [
             { en: "Used bartan movement should be quiet and prompt.", hi: "इस्तेमाल किए हुए बर्तन जल्दी और बिना शोर के हटाएं।" }
         ]
     },
-    ...(isVisitMode ? [{
+    ...(isAnyVisitMode ? [{
         category: { en: "Security", hi: "सुरक्षा (Security)" },
         items: [
             { en: "Maintain orderly line management for smooth crowd flow.", hi: "भीड़ न हो, इसके लिए लाइन सही बनवाएं।" },
             { en: "Sangat movement is properly managed by Security Sevadars", hi: "सुरक्षा सेवादारों द्वारा संगत की आवाजाही को उचित रूप से प्रबंधित किया जाता है।" }
         ]
     }] : []),
-    ...(isVisitMode ? [{
+    ...(isAnyVisitMode ? [{
         category: { en: "Old Enclosure", hi: "ओल्ड एन्क्लोश़र (Old Enclosure)" },
         items: [
             { en: "Enough seating space is available and properly arranged.", hi: "पर्याप्त बैठने की जगह उपलब्ध है और सही ढंग से व्यवस्थित है।" },
@@ -742,7 +857,7 @@ const AUDIT_DATA = [
         category: { en: "Pre Cooking", hi: "खाना बनाने की तैयारी (Pre Cooking)" },
         items: [
             { en: "Keep food preparation and cutting tables thoroughly sanitized.", hi: "सब्जी काटने और तैयारी वाली मेज पूरी तरह साफ रखें।" },
-            ...(!isVisitMode ? [
+            ...(!isAnyVisitMode ? [
                 { en: "Ensure knives, peelers, and prep tools are washed before use.", hi: "चाकू, छिलनी और सामान इस्तेमाल से पहले धो लें।" },
                 { en: "Clean and sanitize mixers and grinders after each use.", hi: "मिक्सर-ग्राइंडर इस्तेमाल के बाद तुरंत साफ करें।" },
                 { en: "Regularly inspect and monitor deep freezer for cleanliness.", hi: "डीप फ्रीजर की सफाई रोज चेक करें।" },
@@ -751,7 +866,7 @@ const AUDIT_DATA = [
             { en: "Ensure all pre-cooking sewadars wear head covers.", hi: "तैयारी करने वाले सभी सेवादार सिर ढककर रखें।" }
         ]
     },
-    ...(!isVisitMode ? [{
+    ...(!isAnyVisitMode ? [{
         category: { en: "Floor & Canteen Area", hi: "फर्श और कैंटीन (Floor & Canteen)" },
         items: [
             { en: "Keep floors clean and well-maintained.", hi: "फर्श एकदम साफ रखें।" },
@@ -763,7 +878,7 @@ const AUDIT_DATA = [
             { en: "Observe any hindrance in general movement caused due to layout problem.", hi: "चेक करें कि किसी सामान की वजह से रास्ते में आने-जाने में दिक्कत तो नहीं हो रही।" }
         ]
     }] : []),
-    ...(!isVisitMode ? [{
+    ...(!isAnyVisitMode ? [{
         category: { en: "General Instructions", hi: "जरूरी बातें (General Instructions)" },
         items: [
             { en: "Avoid casual chit chat while performing sewa.", hi: "सेवा के दौरान आपस में अनावश्यक बातचीत न करें।" },
@@ -773,7 +888,7 @@ const AUDIT_DATA = [
             { en: "Conduct routine cleanliness checks on deep freezers, and verify that all cold storage items are properly labeled with date tag.", hi: "फ्रीजर की सफाई देखें और रखे सामान पर तारीख का टैग चेक करें।" }
         ]
     }] : []),
-    ...(!isVisitMode ? [{
+    ...(!isAnyVisitMode ? [{
         category: { en: "Safety", hi: "सुरक्षा (Safety)" },
         items: [
             { en: "Ensure there are no exposed electrical joints or loose wiring.", hi: "खुले या ढीले बिजली के तार न हों।" },
@@ -802,12 +917,13 @@ const AUDIT_DATA = [
             { en: "Sambar", hi: "सांभर" },
             { en: "Chutney", hi: "चटनी" },
             { en: "Fruit", hi: "फल" },
-            ...(isVisitMode ? [{ en: "Frooti and Water Bottles (Chilled)", hi: "फ्रूटी और पानी की बोतलें (ठंडी)" }] : [])
+            ...(isAnyVisitMode ? [{ en: "Frooti and Water Bottles (Chilled)", hi: "फ्रूटी और पानी की बोतलें (ठंडी)" }] : [])
         ]
     }
 ];
 
 document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('ui-app-title').innerText = UI_TEXT[currentLang].title;
     renderMetaFields();
     renderChecklist();
     setupEventListeners();
@@ -817,7 +933,37 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function renderMetaFields() {
     const container = document.getElementById('meta-fields-grid');
-    if (isVisitMode) {
+    const canteenSewadarsCard = document.getElementById('canteen-sewadars-card');
+
+    if (isVisitNewMode) {
+        container.className = 'grid-1';
+        container.innerHTML = `
+            <div class="meta-field">
+                <label id="ui-lbl-slot">${UI_TEXT[currentLang].slotLabel}</label>
+                <select id="slot_selection">
+                    <option value="">${UI_TEXT[currentLang].slotSelectDefault}</option>
+                    <option value="Pre-Satsang">Pre-Satsang</option>
+                    <option value="Post-Satsang">Post-Satsang</option>
+                    <option value="Evening">Evening</option>
+                </select>
+            </div>
+        `;
+
+        canteenSewadarsCard.style.display = 'block';
+        let csHtml = `<div class="canteen-sewadar-card-title" id="ui-lbl-canteen-sewadars-header">${UI_TEXT[currentLang].canteenSewadarsHeader}</div><div class="grid-2">`;
+        CANTEENS_LIST.forEach(c => {
+            csHtml += `
+                <div class="meta-field">
+                    <label id="ui-lbl-cs-${c}">${UI_TEXT[currentLang].canteenSewadarFieldLabel(c)}</label>
+                    <input type="text" id="canteen_sewadar_${c}" placeholder="${UI_TEXT[currentLang].canteenSewadarFieldPlaceholder(c)}">
+                </div>
+            `;
+        });
+        csHtml += `</div>`;
+        canteenSewadarsCard.innerHTML = csHtml;
+    } else if (isVisitMode) {
+        canteenSewadarsCard.style.display = 'none';
+        container.className = 'grid-3';
         container.innerHTML = `
             <div class="meta-field">
                 <label id="ui-lbl-sewadar">${UI_TEXT[currentLang].sewadarLabel}</label>
@@ -846,6 +992,8 @@ function renderMetaFields() {
             </div>
         `;
     } else {
+        canteenSewadarsCard.style.display = 'none';
+        container.className = 'grid-3';
         container.innerHTML = `
             <div class="meta-field">
                 <label id="ui-lbl-sewadar">${UI_TEXT[currentLang].sewadarLabel}</label>
@@ -864,17 +1012,32 @@ function renderMetaFields() {
 }
 
 function switchLanguage(lang) {
+    saveDraft(true);
     currentLang = lang;
     
     document.getElementById('btn-lang-en').classList.toggle('active', lang === 'en');
     document.getElementById('btn-lang-hi').classList.toggle('active', lang === 'hi');
 
     document.getElementById('ui-app-title').innerText = UI_TEXT[lang].title;
-    document.getElementById('ui-lbl-sewadar').innerText = UI_TEXT[lang].sewadarLabel;
-    document.getElementById('sewadar_name').placeholder = UI_TEXT[lang].sewadarPlaceholder;
-    document.getElementById('ui-lbl-canteen').innerText = UI_TEXT[lang].canteenLabel;
 
-    if (isVisitMode) {
+    if (isVisitNewMode) {
+        document.getElementById('ui-lbl-slot').innerText = UI_TEXT[lang].slotLabel;
+        const slotSelect = document.getElementById('slot_selection');
+        if (slotSelect && slotSelect.options.length > 0) {
+            slotSelect.options[0].text = UI_TEXT[lang].slotSelectDefault;
+        }
+        const csHeader = document.getElementById('ui-lbl-canteen-sewadars-header');
+        if (csHeader) csHeader.innerText = UI_TEXT[lang].canteenSewadarsHeader;
+        CANTEENS_LIST.forEach(c => {
+            const lbl = document.getElementById(`ui-lbl-cs-${c}`);
+            const inp = document.getElementById(`canteen_sewadar_${c}`);
+            if (lbl) lbl.innerText = UI_TEXT[lang].canteenSewadarFieldLabel(c);
+            if (inp) inp.placeholder = UI_TEXT[lang].canteenSewadarFieldPlaceholder(c);
+        });
+    } else if (isVisitMode) {
+        document.getElementById('ui-lbl-sewadar').innerText = UI_TEXT[lang].sewadarLabel;
+        document.getElementById('sewadar_name').placeholder = UI_TEXT[lang].sewadarPlaceholder;
+        document.getElementById('ui-lbl-canteen').innerText = UI_TEXT[lang].canteenLabel;
         document.getElementById('ui-lbl-slot').innerText = UI_TEXT[lang].slotLabel;
         const canteenSelect = document.getElementById('canteen_location');
         if (canteenSelect && canteenSelect.options.length > 0) {
@@ -885,6 +1048,9 @@ function switchLanguage(lang) {
             slotSelect.options[0].text = UI_TEXT[lang].slotSelectDefault;
         }
     } else {
+        document.getElementById('ui-lbl-sewadar').innerText = UI_TEXT[lang].sewadarLabel;
+        document.getElementById('sewadar_name').placeholder = UI_TEXT[lang].sewadarPlaceholder;
+        document.getElementById('ui-lbl-canteen').innerText = UI_TEXT[lang].canteenLabel;
         document.getElementById('canteen_location').placeholder = UI_TEXT[lang].canteenPlaceholder;
         document.getElementById('ui-lbl-dic').innerText = UI_TEXT[lang].dicNameLabel;
         document.getElementById('dic_name').placeholder = UI_TEXT[lang].dicNamePlaceholder;
@@ -903,24 +1069,19 @@ function switchLanguage(lang) {
     document.getElementById('btn-copy').innerText = UI_TEXT[lang].btnCopy;
     document.getElementById('btn-close').innerText = UI_TEXT[lang].btnClose;
 
+    const lockCheckEl = document.getElementById('slot_selection') || document.getElementById('sewadar_name');
+    const wasLocked = lockCheckEl?.disabled === true;
     renderChecklist();
     loadDraft();
     attachAutoSaveListeners();
+    if (wasLocked) {
+        lockForm(true);
+    }
 }
 
 function renderChecklist() {
     const root = document.getElementById('checklist-root');
     let html = '';
-
-    const currentSelections = {};
-    const currentRemarks = {};
-    document.querySelectorAll('.check-card').forEach(card => {
-        const id = card.id;
-        const status = card.getAttribute('data-status');
-        if (status) currentSelections[id] = status;
-        const remark = card.querySelector('textarea')?.value;
-        if (remark) currentRemarks[id] = remark;
-    });
 
     AUDIT_DATA.forEach((sec, sIdx) => {
         const catTitle = sec.category[currentLang];
@@ -939,40 +1100,65 @@ function renderChecklist() {
             const itemTextEn = itemObj.en;
             const catEn = sec.category.en;
 
-            html += `
-                <div class="check-card" 
-                     id="${uniqueId}" 
-                     data-cat="${catTitle}" 
-                     data-cat-en="${catEn}" 
-                     data-text="${itemText}" 
-                     data-text-en="${itemTextEn}" 
-                     data-is-taste="${isTaste}">
-                    <div class="check-title">${itemText}</div>
-                    <div class="btn-group">
-                        <button type="button" class="status-btn btn-ok" onclick="setStatus('${uniqueId}', 'OK')">${UI_TEXT[currentLang].btnOk}</button>
-                        <button type="button" class="status-btn btn-notok" onclick="setStatus('${uniqueId}', 'Not OK')">${UI_TEXT[currentLang].btnNotOk}</button>
-                        ${isTaste ? `<button type="button" class="status-btn btn-na" onclick="setStatus('${uniqueId}', 'Not Available')">${UI_TEXT[currentLang].btnNa}</button>` : ''}
+            if (isVisitNewMode) {
+                let canteenRowsHtml = `<div class="canteen-matrix-list">`;
+                CANTEENS_LIST.forEach(c => {
+                    const rowId = `${uniqueId}_c${c}`;
+                    canteenRowsHtml += `
+                        <div class="canteen-row-block" id="${rowId}" data-canteen="${c}">
+                            <div class="canteen-row-controls">
+                                <span class="canteen-tag">C-${c}</span>
+                                <div class="btn-group">
+                                    <button type="button" class="status-btn btn-ok" onclick="setCanteenStatus('${uniqueId}', '${c}', 'OK')">${UI_TEXT[currentLang].btnOk}</button>
+                                    <button type="button" class="status-btn btn-notok" onclick="setCanteenStatus('${uniqueId}', '${c}', 'Not OK')">${UI_TEXT[currentLang].btnNotOk}</button>
+                                    ${isTaste ? `<button type="button" class="status-btn btn-na" onclick="setCanteenStatus('${uniqueId}', '${c}', 'Not Available')">${UI_TEXT[currentLang].btnNa}</button>` : ''}
+                                </div>
+                            </div>
+                            <div class="remarks-box">
+                                <textarea placeholder="${UI_TEXT[currentLang].canteenRemarkPlaceholder(c)}"></textarea>
+                            </div>
+                        </div>
+                    `;
+                });
+                canteenRowsHtml += `</div>`;
+
+                html += `
+                    <div class="check-card" 
+                         id="${uniqueId}" 
+                         data-cat="${catTitle}" 
+                         data-cat-en="${catEn}" 
+                         data-text="${itemText}" 
+                         data-text-en="${itemTextEn}" 
+                         data-is-taste="${isTaste}">
+                        <div class="check-title">${itemText}</div>
+                        ${canteenRowsHtml}
                     </div>
-                    <div class="remarks-box">
-                        <textarea placeholder="${UI_TEXT[currentLang].remarkPlaceholder}"></textarea>
+                `;
+            } else {
+                html += `
+                    <div class="check-card" 
+                         id="${uniqueId}" 
+                         data-cat="${catTitle}" 
+                         data-cat-en="${catEn}" 
+                         data-text="${itemText}" 
+                         data-text-en="${itemTextEn}" 
+                         data-is-taste="${isTaste}">
+                        <div class="check-title">${itemText}</div>
+                        <div class="btn-group">
+                            <button type="button" class="status-btn btn-ok" onclick="setStatus('${uniqueId}', 'OK')">${UI_TEXT[currentLang].btnOk}</button>
+                            <button type="button" class="status-btn btn-notok" onclick="setStatus('${uniqueId}', 'Not OK')">${UI_TEXT[currentLang].btnNotOk}</button>
+                            ${isTaste ? `<button type="button" class="status-btn btn-na" onclick="setStatus('${uniqueId}', 'Not Available')">${UI_TEXT[currentLang].btnNa}</button>` : ''}
+                        </div>
+                        <div class="remarks-box">
+                            <textarea placeholder="${UI_TEXT[currentLang].remarkPlaceholder}"></textarea>
+                        </div>
                     </div>
-                </div>
-            `;
+                `;
+            }
         });
     });
 
     root.innerHTML = html;
-
-    for (const id in currentSelections) {
-        const card = document.getElementById(id);
-        if (card) {
-            setStatus(id, currentSelections[id]);
-            if (currentRemarks[id]) {
-                const ta = card.querySelector('textarea');
-                if (ta) ta.value = currentRemarks[id];
-            }
-        }
-    }
 }
 
 function setStatus(cardId, status) {
@@ -1013,26 +1199,81 @@ function setStatus(cardId, status) {
     saveDraft(true);
 }
 
+function setCanteenStatus(cardId, canteenNum, status) {
+    const card = document.getElementById(cardId);
+    if (!card || card.getAttribute('data-locked') === 'true') return;
+
+    const row = document.getElementById(`${cardId}_c${canteenNum}`);
+    if (!row) return;
+
+    row.classList.remove('row-error');
+    card.classList.remove('card-error');
+
+    const btnOk = row.querySelector('.btn-ok');
+    const btnNotOk = row.querySelector('.btn-notok');
+    const btnNa = row.querySelector('.btn-na');
+    const remarksBox = row.querySelector('.remarks-box');
+
+    const currentStatus = row.getAttribute('data-status');
+
+    if (status === currentStatus) {
+        row.removeAttribute('data-status');
+        if (btnOk) btnOk.classList.remove('selected-ok');
+        if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
+        if (btnNa) btnNa.classList.remove('selected-na');
+        if (remarksBox) remarksBox.style.display = 'none';
+        saveDraft(true);
+        return;
+    }
+
+    row.setAttribute('data-status', status);
+
+    if (btnOk) btnOk.classList.toggle('selected-ok', status === 'OK');
+    if (btnNotOk) btnNotOk.classList.toggle('selected-not-ok', status === 'Not OK');
+    if (btnNa) btnNa.classList.toggle('selected-na', status === 'Not Available');
+
+    if (remarksBox) {
+        remarksBox.style.display = (status === 'Not OK') ? 'block' : 'none';
+    }
+
+    saveDraft(true);
+}
+
 // --- DRAFT & CLEAR MANAGEMENT ---
 
 function saveDraft(silent = true) {
     const draftData = {
         sewadar: document.getElementById('sewadar_name')?.value || '',
         canteen: document.getElementById('canteen_location')?.value || '',
-        dic: isVisitMode ? '' : (document.getElementById('dic_name')?.value || ''),
-        slot: isVisitMode ? (document.getElementById('slot_selection')?.value || '') : '',
+        dic: (!isAnyVisitMode) ? (document.getElementById('dic_name')?.value || '') : '',
+        slot: isAnyVisitMode ? (document.getElementById('slot_selection')?.value || '') : '',
+        canteenSewadars: {},
         generalFeedback: document.getElementById('general_feedback')?.value || '',
         selections: {},
         remarks: {}
     };
 
-    document.querySelectorAll('.check-card').forEach(card => {
-        const status = card.getAttribute('data-status');
-        if (status) draftData.selections[card.id] = status;
+    if (isVisitNewMode) {
+        CANTEENS_LIST.forEach(c => {
+            draftData.canteenSewadars[c] = document.getElementById(`canteen_sewadar_${c}`)?.value || '';
+        });
 
-        const remark = card.querySelector('textarea')?.value;
-        if (remark) draftData.remarks[card.id] = remark;
-    });
+        document.querySelectorAll('.canteen-row-block').forEach(row => {
+            const status = row.getAttribute('data-status');
+            if (status) draftData.selections[row.id] = status;
+
+            const remark = row.querySelector('textarea')?.value;
+            if (remark) draftData.remarks[row.id] = remark;
+        });
+    } else {
+        document.querySelectorAll('.check-card').forEach(card => {
+            const status = card.getAttribute('data-status');
+            if (status) draftData.selections[card.id] = status;
+
+            const remark = card.querySelector('textarea')?.value;
+            if (remark) draftData.remarks[card.id] = remark;
+        });
+    }
 
     localStorage.setItem(DRAFT_KEY, JSON.stringify(draftData));
 
@@ -1052,11 +1293,14 @@ function clearForm() {
 
     localStorage.removeItem(DRAFT_KEY);
 
-    const fieldsToClear = ['sewadar_name', 'canteen_location', 'general_feedback'];
-    if (isVisitMode) {
+    const fieldsToClear = ['general_feedback'];
+    if (isVisitNewMode) {
         fieldsToClear.push('slot_selection');
+        CANTEENS_LIST.forEach(c => fieldsToClear.push(`canteen_sewadar_${c}`));
+    } else if (isVisitMode) {
+        fieldsToClear.push('sewadar_name', 'canteen_location', 'slot_selection');
     } else {
-        fieldsToClear.push('dic_name');
+        fieldsToClear.push('sewadar_name', 'canteen_location', 'dic_name');
     }
 
     fieldsToClear.forEach(id => {
@@ -1067,25 +1311,46 @@ function clearForm() {
         }
     });
 
-    document.querySelectorAll('.check-card').forEach(card => {
-        card.removeAttribute('data-status');
-        card.classList.remove('card-error');
+    if (isVisitNewMode) {
+        document.querySelectorAll('.canteen-row-block').forEach(row => {
+            row.removeAttribute('data-status');
+            row.classList.remove('row-error');
+            const btnOk = row.querySelector('.btn-ok');
+            const btnNotOk = row.querySelector('.btn-notok');
+            const btnNa = row.querySelector('.btn-na');
+            const remarksBox = row.querySelector('.remarks-box');
+            const ta = row.querySelector('textarea');
 
-        const btnOk = card.querySelector('.btn-ok');
-        const btnNotOk = card.querySelector('.btn-notok');
-        const btnNa = card.querySelector('.btn-na');
-        const remarksBox = card.querySelector('.remarks-box');
-        const ta = card.querySelector('textarea');
+            if (btnOk) btnOk.classList.remove('selected-ok');
+            if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
+            if (btnNa) btnNa.classList.remove('selected-na');
+            if (remarksBox) remarksBox.style.display = 'none';
+            if (ta) {
+                ta.value = '';
+                ta.classList.remove('input-error');
+            }
+        });
+    } else {
+        document.querySelectorAll('.check-card').forEach(card => {
+            card.removeAttribute('data-status');
+            card.classList.remove('card-error');
 
-        if (btnOk) btnOk.classList.remove('selected-ok');
-        if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
-        if (btnNa) btnNa.classList.remove('selected-na');
-        if (remarksBox) remarksBox.style.display = 'none';
-        if (ta) {
-            ta.value = '';
-            ta.classList.remove('input-error');
-        }
-    });
+            const btnOk = card.querySelector('.btn-ok');
+            const btnNotOk = card.querySelector('.btn-notok');
+            const btnNa = card.querySelector('.btn-na');
+            const remarksBox = card.querySelector('.remarks-box');
+            const ta = card.querySelector('textarea');
+
+            if (btnOk) btnOk.classList.remove('selected-ok');
+            if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
+            if (btnNa) btnNa.classList.remove('selected-na');
+            if (remarksBox) remarksBox.style.display = 'none';
+            if (ta) {
+                ta.value = '';
+                ta.classList.remove('input-error');
+            }
+        });
+    }
 
     const msgEl = document.getElementById('draft-status-msg');
     msgEl.innerText = UI_TEXT[currentLang].formClearedMsg;
@@ -1100,29 +1365,76 @@ function loadDraft() {
     try {
         const draft = JSON.parse(saved);
 
-        if (draft.sewadar) document.getElementById('sewadar_name').value = draft.sewadar;
-        if (draft.canteen) document.getElementById('canteen_location').value = draft.canteen;
-        if (isVisitMode) {
-            if (draft.slot) document.getElementById('slot_selection').value = draft.slot;
+        if (isVisitNewMode) {
+            if (draft.slot && document.getElementById('slot_selection')) {
+                document.getElementById('slot_selection').value = draft.slot;
+            }
+            if (draft.canteenSewadars) {
+                CANTEENS_LIST.forEach(c => {
+                    const inp = document.getElementById(`canteen_sewadar_${c}`);
+                    if (inp && draft.canteenSewadars[c]) {
+                        inp.value = draft.canteenSewadars[c];
+                    }
+                });
+            }
+        } else if (isVisitMode) {
+            if (draft.sewadar && document.getElementById('sewadar_name')) {
+                document.getElementById('sewadar_name').value = draft.sewadar;
+            }
+            if (draft.canteen && document.getElementById('canteen_location')) {
+                document.getElementById('canteen_location').value = draft.canteen;
+            }
+            if (draft.slot && document.getElementById('slot_selection')) {
+                document.getElementById('slot_selection').value = draft.slot;
+            }
         } else {
-            if (draft.dic) document.getElementById('dic_name').value = draft.dic;
+            if (draft.sewadar && document.getElementById('sewadar_name')) {
+                document.getElementById('sewadar_name').value = draft.sewadar;
+            }
+            if (draft.canteen && document.getElementById('canteen_location')) {
+                document.getElementById('canteen_location').value = draft.canteen;
+            }
+            if (draft.dic && document.getElementById('dic_name')) {
+                document.getElementById('dic_name').value = draft.dic;
+            }
         }
+
         if (draft.generalFeedback) document.getElementById('general_feedback').value = draft.generalFeedback;
 
-        if (draft.selections) {
-            Object.keys(draft.selections).forEach(id => {
-                setStatus(id, draft.selections[id]);
-            });
-        }
+        if (isVisitNewMode) {
+            if (draft.selections) {
+                Object.keys(draft.selections).forEach(rowId => {
+                    const match = rowId.match(/^(item_\d+_\d+)_c(\d+)$/);
+                    if (match) {
+                        setCanteenStatus(match[1], match[2], draft.selections[rowId]);
+                    }
+                });
+            }
+            if (draft.remarks) {
+                Object.keys(draft.remarks).forEach(rowId => {
+                    const row = document.getElementById(rowId);
+                    if (row) {
+                        const ta = row.querySelector('textarea');
+                        if (ta) ta.value = draft.remarks[rowId];
+                    }
+                });
+            }
+        } else {
+            if (draft.selections) {
+                Object.keys(draft.selections).forEach(id => {
+                    setStatus(id, draft.selections[id]);
+                });
+            }
 
-        if (draft.remarks) {
-            Object.keys(draft.remarks).forEach(id => {
-                const card = document.getElementById(id);
-                if (card) {
-                    const ta = card.querySelector('textarea');
-                    if (ta) ta.value = draft.remarks[id];
-                }
-            });
+            if (draft.remarks) {
+                Object.keys(draft.remarks).forEach(id => {
+                    const card = document.getElementById(id);
+                    if (card) {
+                        const ta = card.querySelector('textarea');
+                        if (ta) ta.value = draft.remarks[id];
+                    }
+                });
+            }
         }
     } catch (e) {
         console.error("Failed loading draft:", e);
@@ -1130,11 +1442,14 @@ function loadDraft() {
 }
 
 function attachAutoSaveListeners() {
-    const idsToWatch = ['sewadar_name', 'canteen_location', 'general_feedback'];
-    if (isVisitMode) {
+    const idsToWatch = ['general_feedback'];
+    if (isVisitNewMode) {
         idsToWatch.push('slot_selection');
+        CANTEENS_LIST.forEach(c => idsToWatch.push(`canteen_sewadar_${c}`));
+    } else if (isVisitMode) {
+        idsToWatch.push('sewadar_name', 'canteen_location', 'slot_selection');
     } else {
-        idsToWatch.push('dic_name');
+        idsToWatch.push('sewadar_name', 'canteen_location', 'dic_name');
     }
 
     idsToWatch.forEach(id => {
@@ -1175,34 +1490,66 @@ function lockForm(isLocked) {
 function startNewAudit() {
     localStorage.removeItem(DRAFT_KEY);
 
-    document.getElementById('sewadar_name').value = '';
-    document.getElementById('canteen_location').value = '';
-    if (isVisitMode) {
+    if (isVisitNewMode) {
+        document.getElementById('slot_selection').value = '';
+        CANTEENS_LIST.forEach(c => {
+            const el = document.getElementById(`canteen_sewadar_${c}`);
+            if (el) {
+                el.value = '';
+                el.classList.remove('input-error');
+            }
+        });
+    } else if (isVisitMode) {
+        document.getElementById('sewadar_name').value = '';
+        document.getElementById('canteen_location').value = '';
         document.getElementById('slot_selection').value = '';
     } else {
+        document.getElementById('sewadar_name').value = '';
+        document.getElementById('canteen_location').value = '';
         document.getElementById('dic_name').value = '';
     }
     document.getElementById('general_feedback').value = '';
 
-    document.querySelectorAll('.check-card').forEach(card => {
-        card.removeAttribute('data-status');
-        card.classList.remove('card-error');
+    if (isVisitNewMode) {
+        document.querySelectorAll('.canteen-row-block').forEach(row => {
+            row.removeAttribute('data-status');
+            row.classList.remove('row-error');
+            const btnOk = row.querySelector('.btn-ok');
+            const btnNotOk = row.querySelector('.btn-notok');
+            const btnNa = row.querySelector('.btn-na');
+            const remarksBox = row.querySelector('.remarks-box');
+            const ta = row.querySelector('textarea');
 
-        const btnOk = card.querySelector('.btn-ok');
-        const btnNotOk = card.querySelector('.btn-notok');
-        const btnNa = card.querySelector('.btn-na');
-        const remarksBox = card.querySelector('.remarks-box');
-        const ta = card.querySelector('textarea');
+            if (btnOk) btnOk.classList.remove('selected-ok');
+            if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
+            if (btnNa) btnNa.classList.remove('selected-na');
+            if (remarksBox) remarksBox.style.display = 'none';
+            if (ta) {
+                ta.value = '';
+                ta.classList.remove('input-error');
+            }
+        });
+    } else {
+        document.querySelectorAll('.check-card').forEach(card => {
+            card.removeAttribute('data-status');
+            card.classList.remove('card-error');
 
-        if (btnOk) btnOk.classList.remove('selected-ok');
-        if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
-        if (btnNa) btnNa.classList.remove('selected-na');
-        if (remarksBox) remarksBox.style.display = 'none';
-        if (ta) {
-            ta.value = '';
-            ta.classList.remove('input-error');
-        }
-    });
+            const btnOk = card.querySelector('.btn-ok');
+            const btnNotOk = card.querySelector('.btn-notok');
+            const btnNa = card.querySelector('.btn-na');
+            const remarksBox = card.querySelector('.remarks-box');
+            const ta = card.querySelector('textarea');
+
+            if (btnOk) btnOk.classList.remove('selected-ok');
+            if (btnNotOk) btnNotOk.classList.remove('selected-not-ok');
+            if (btnNa) btnNa.classList.remove('selected-na');
+            if (remarksBox) remarksBox.style.display = 'none';
+            if (ta) {
+                ta.value = '';
+                ta.classList.remove('input-error');
+            }
+        });
+    }
 
     lockForm(false);
     document.getElementById('draft-status-msg').innerText = '';
@@ -1213,13 +1560,22 @@ function validateForm() {
     let isValid = true;
     let firstErrorElement = null;
 
-    const sewadarEl = document.getElementById('sewadar_name');
-    const canteenEl = document.getElementById('canteen_location');
-    const requiredHeaderElements = [sewadarEl, canteenEl];
+    const requiredHeaderElements = [];
 
-    if (isVisitMode) {
+    if (isVisitNewMode) {
+        requiredHeaderElements.push(document.getElementById('slot_selection'));
+        if (appSettings.mandatoryQuestions) {
+            CANTEENS_LIST.forEach(c => {
+                requiredHeaderElements.push(document.getElementById(`canteen_sewadar_${c}`));
+            });
+        }
+    } else if (isVisitMode) {
+        requiredHeaderElements.push(document.getElementById('sewadar_name'));
+        requiredHeaderElements.push(document.getElementById('canteen_location'));
         requiredHeaderElements.push(document.getElementById('slot_selection'));
     } else {
+        requiredHeaderElements.push(document.getElementById('sewadar_name'));
+        requiredHeaderElements.push(document.getElementById('canteen_location'));
         requiredHeaderElements.push(document.getElementById('dic_name'));
     }
 
@@ -1233,33 +1589,54 @@ function validateForm() {
         }
     });
 
-    const allCards = document.querySelectorAll('.check-card');
-    allCards.forEach(card => {
-        const status = card.getAttribute('data-status');
-        const textarea = card.querySelector('textarea');
-        if (textarea) textarea.classList.remove('input-error');
-        card.classList.remove('card-error');
+    if (isVisitNewMode) {
+        const allRows = document.querySelectorAll('.canteen-row-block');
+        allRows.forEach(row => {
+            const status = row.getAttribute('data-status');
+            const textarea = row.querySelector('textarea');
+            if (textarea) textarea.classList.remove('input-error');
+            row.classList.remove('row-error');
 
-        // Only require a selection when admin toggle mandatoryQuestions is enabled
-        if (!status && appSettings.mandatoryQuestions) {
-            card.classList.add('card-error');
-            isValid = false;
-            if (!firstErrorElement) firstErrorElement = card;
-        } else if (status === 'Not OK' && textarea && !textarea.value.trim()) {
-            // Mandatory remarks for "Not OK" always enforced regardless of toggle
-            textarea.classList.add('input-error');
-            card.classList.add('card-error');
-            isValid = false;
-            if (!firstErrorElement) firstErrorElement = textarea;
-        }
-    });
+            if (!status && appSettings.mandatoryQuestions) {
+                row.classList.add('row-error');
+                isValid = false;
+                if (!firstErrorElement) firstErrorElement = row;
+            } else if (status === 'Not OK' && textarea && !textarea.value.trim()) {
+                textarea.classList.add('input-error');
+                row.classList.add('row-error');
+                isValid = false;
+                if (!firstErrorElement) firstErrorElement = textarea;
+            }
+        });
+    } else {
+        const allCards = document.querySelectorAll('.check-card');
+        allCards.forEach(card => {
+            const status = card.getAttribute('data-status');
+            const textarea = card.querySelector('textarea');
+            if (textarea) textarea.classList.remove('input-error');
+            card.classList.remove('card-error');
+
+            // Only require a selection when admin toggle mandatoryQuestions is enabled
+            if (!status && appSettings.mandatoryQuestions) {
+                card.classList.add('card-error');
+                isValid = false;
+                if (!firstErrorElement) firstErrorElement = card;
+            } else if (status === 'Not OK' && textarea && !textarea.value.trim()) {
+                // Mandatory remarks for "Not OK" always enforced regardless of toggle
+                textarea.classList.add('input-error');
+                card.classList.add('card-error');
+                isValid = false;
+                if (!firstErrorElement) firstErrorElement = textarea;
+            }
+        });
+    }
 
     if (!isValid && firstErrorElement) {
         firstErrorElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
         let errorMsg;
         if (appSettings.mandatoryQuestions) {
             errorMsg = currentLang === 'hi' 
-                ? 'कृपया सभी आवश्यक फ़ील्ड भरें, सभी प्रश्नों के उत्तर दें और "ठीक नहीं है" वाले मदों के लिए विवरण लिखें।' 
+                ? 'कृपया सभी आवश्यक फ़ील्ड भरें, सभी कैंटीन प्रश्नों के उत्तर दें और "ठीक नहीं है" वाले मदों के लिए विवरण लिखें।' 
                 : 'Please complete all header fields, make a selection for every checklist item, and provide remarks for items marked "Not OK".';
         } else {
             errorMsg = currentLang === 'hi'
@@ -1272,18 +1649,180 @@ function validateForm() {
     return isValid;
 }
 
+function generateVisitNewReport(slot, generalFeedback, now, dateStr) {
+    const canteenSewadars = {};
+    CANTEENS_LIST.forEach(c => {
+        const val = document.getElementById(`canteen_sewadar_${c}`)?.value.trim() || '';
+        canteenSewadars[c] = val;
+    });
+
+    let report = `📋 *QC VISIT REPORT*\n`;
+    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
+    report += `⏰ *${currentLang === 'hi' ? 'स्लॉट' : 'Slot'}:* ${slot}\n`;
+    report += `📅 *${currentLang === 'hi' ? 'तारीख' : 'Date'}:* ${dateStr}\n`;
+    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+    const allCards = document.querySelectorAll('.check-card');
+
+    CANTEENS_LIST.forEach((c, cIdx) => {
+        const canteenLabel = `C-${c}`;
+        const designatedSewadar = canteenSewadars[c];
+        const sewadarTag = designatedSewadar ? ` (${currentLang === 'hi' ? 'सेवादार' : 'Sewadar'}: ${designatedSewadar})` : '';
+
+        const exceptionsList = [];
+        const allResponsesList = [];
+        const categorizedMap = {};
+        const groupedForText = {};
+
+        allCards.forEach(card => {
+            const cat = card.getAttribute('data-cat') || 'General';
+            const catEn = card.getAttribute('data-cat-en') || cat;
+            const text = card.getAttribute('data-text') || '';
+            const textEn = card.getAttribute('data-text-en') || text;
+            const isTaste = card.getAttribute('data-is-taste') === 'true';
+
+            const row = document.getElementById(`${card.id}_c${c}`);
+            const status = row ? row.getAttribute('data-status') : null;
+            const remarkArea = row ? row.querySelector('textarea') : null;
+            const remark = remarkArea ? remarkArea.value.trim() : '';
+
+            if (!categorizedMap[catEn]) {
+                categorizedMap[catEn] = {
+                    category: cat,
+                    categoryEn: catEn,
+                    status: 'CLEAN',
+                    issueCount: 0,
+                    items: [],
+                    itemsEn: [],
+                    remarks: []
+                };
+            }
+
+            if (status) {
+                allResponsesList.push({
+                    category: cat,
+                    categoryEn: catEn,
+                    item: text,
+                    itemEn: textEn,
+                    status: status,
+                    remark: remark
+                });
+            }
+
+            if (status === 'Not OK') {
+                categorizedMap[catEn].status = 'ISSUES';
+                categorizedMap[catEn].issueCount += 1;
+                if (text) categorizedMap[catEn].items.push(text);
+                if (textEn) categorizedMap[catEn].itemsEn.push(textEn);
+
+                exceptionsList.push({
+                    category: cat,
+                    categoryEn: catEn,
+                    item: text,
+                    itemEn: textEn,
+                    remark: remark
+                });
+
+                if (!groupedForText[cat]) groupedForText[cat] = [];
+                groupedForText[cat].push({ text, remark, isTaste });
+            }
+
+            if (remark && !categorizedMap[catEn].remarks.includes(remark)) {
+                categorizedMap[catEn].remarks.push(remark);
+            }
+        });
+
+        const categorizedIssues = Object.values(categorizedMap).map(item => ({
+            category: item.category,
+            categoryEn: item.categoryEn,
+            status: item.status,
+            issueCount: item.issueCount,
+            items: item.items,
+            itemsEn: item.itemsEn,
+            remarks: item.remarks.join(' | ')
+        }));
+
+        // Build per-canteen section text
+        let canteenSectionText = `🏬 *${currentLang === 'hi' ? 'कैंटीन' : 'CANTEEN'}: ${canteenLabel}*${sewadarTag}\n`;
+        canteenSectionText += `------------------------------------\n`;
+
+        if (exceptionsList.length > 0) {
+            canteenSectionText += `⚠️ *${currentLang === 'hi' ? 'ध्यान देने वाली बातें / कमियां' : 'EXCEPTIONS & REMARKS'} (${exceptionsList.length}):*\n\n`;
+            for (const cat in groupedForText) {
+                canteenSectionText += `📌 *${cat.toUpperCase()}*\n`;
+                groupedForText[cat].forEach(item => {
+                    const showItemHeader = item.isTaste || appSettings.includeQuestionHeaders;
+                    if (showItemHeader) {
+                        canteenSectionText += ` ❌ ${item.text}\n`;
+                    }
+                    canteenSectionText += `${showItemHeader ? '    ' : ' '}➥ 💬 ${item.remark}\n`;
+                });
+                canteenSectionText += `\n`;
+            }
+        } else {
+            canteenSectionText += currentLang === 'hi'
+                ? `✅ *सब कुछ ठीक पाया गया*\nकोई कमी या समस्या दर्ज नहीं की गई है।\n\n`
+                : `✅ *ALL CHECKED ITEMS COMPLIANT*\nNo exceptions or issues noted during Quality Check Sewa.\n\n`;
+        }
+
+        report += canteenSectionText;
+
+        const payload = {
+            mode: 'visit_new',
+            sewadarName: designatedSewadar || 'Not Specified',
+            canteenNumber: canteenLabel,
+            slot: slot,
+            generalFeedback: cIdx === 0 ? generalFeedback : '',
+            language: currentLang,
+            exceptionsCount: exceptionsList.length,
+            exceptions: exceptionsList,
+            responses: allResponsesList,
+            categorizedIssues: categorizedIssues,
+            fullReportText: canteenSectionText,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+
+        db.collection("reports").add(payload)
+        .then((docRef) => {
+            console.log(`Report saved for ${canteenLabel} with ID:`, docRef.id);
+        })
+        .catch((error) => {
+            console.error(`Error saving report for ${canteenLabel}:`, error);
+        });
+    });
+
+    if (generalFeedback) {
+        report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
+        report += `📝 *${currentLang === 'hi' ? 'सामान्य सुझाव / टिप्पणी' : 'GENERAL FEEDBACK / OBSERVATIONS'}:*\n${generalFeedback}\n\n`;
+    }
+
+    localStorage.removeItem(DRAFT_KEY);
+    lockForm(true);
+    document.getElementById('draft-status-msg').innerText = UI_TEXT[currentLang].formLockedMsg;
+
+    document.getElementById('report-timestamp').innerText = dateStr;
+    document.getElementById('report-text').innerText = report;
+    document.getElementById('modal').style.display = 'flex';
+}
+
 function generateReport() {
     if (!validateForm()) return;
+
+    const generalFeedback = document.getElementById('general_feedback').value.trim();
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+    if (isVisitNewMode) {
+        const slot = document.getElementById('slot_selection').value.trim();
+        generateVisitNewReport(slot, generalFeedback, now, dateStr);
+        return;
+    }
 
     const sewadar = document.getElementById('sewadar_name').value.trim();
     const canteenVal = document.getElementById('canteen_location').value.trim();
     const canteen = `C-${canteenVal}`;
     const dic = isVisitMode ? null : document.getElementById('dic_name').value.trim();
     const slot = isVisitMode ? document.getElementById('slot_selection').value.trim() : null;
-    const generalFeedback = document.getElementById('general_feedback').value.trim();
-    
-    const now = new Date();
-    const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
     let report = isVisitMode ? `📋 *QC VISIT REPORT*\n` : `📋 *QC REPORT*\n`;
     report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
@@ -1462,14 +2001,14 @@ function setupEventListeners() {
     document.getElementById('btn-share-native').addEventListener('click', () => {
         const text = document.getElementById('report-text').innerText;
         if (navigator.share) {
-            navigator.share({ title: isVisitMode ? 'QC Visit Report' : 'QC Report', text: text }).catch(() => {});
+            navigator.share({ title: isAnyVisitMode ? 'QC Visit Report' : 'QC Report', text: text }).catch(() => {});
         } else {
             window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
         }
     });
 
     const canteenInput = document.getElementById('canteen_location');
-    if (!isVisitMode && canteenInput) {
+    if (!isAnyVisitMode && canteenInput) {
         canteenInput.addEventListener('input', (e) => {
             e.target.value = e.target.value.replace(/\D/g, '');
             if (e.target.value.trim()) e.target.classList.remove('input-error');
@@ -1480,7 +2019,12 @@ function setupEventListeners() {
         if (e.target.value.trim()) e.target.classList.remove('input-error');
     };
 
-    ['sewadar_name', 'canteen_location', 'slot_selection', 'dic_name'].forEach(id => {
+    const idsToClearError = ['sewadar_name', 'canteen_location', 'slot_selection', 'dic_name'];
+    if (isVisitNewMode) {
+        CANTEENS_LIST.forEach(c => idsToClearError.push(`canteen_sewadar_${c}`));
+    }
+
+    idsToClearError.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('input', clearInputError);
