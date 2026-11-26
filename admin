@@ -13,7 +13,6 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <script>
-      // Replace with your actual Firebase configuration keys
       const firebaseConfig = {
         apiKey: "AIzaSyD1fZFNWY5hbsShHwhq1dWUYpYkizWwekc",
         authDomain: "qc-report-app.firebaseapp.com",
@@ -26,12 +25,10 @@
       firebase.initializeApp(firebaseConfig);
       const db = firebase.firestore();
       
-      // Force long polling to bypass network firewall / WebSocket restrictions
       db.settings({
         experimentalForceLongPolling: true
       });
 
-      // Enable persistence for instant loads
       db.enablePersistence({ synchronizeTabs: true }).catch(function() {});
     </script>
 
@@ -58,11 +55,96 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
             padding-bottom: 16px;
             border-bottom: 1px solid var(--border);
+            flex-wrap: wrap;
+            gap: 12px;
         }
         h1 { font-size: 1.5rem; color: var(--primary); }
+
+        /* Admin Form Settings Panel */
+        .settings-panel {
+            background: var(--surface);
+            padding: 14px 18px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        .settings-group {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+        .toggle-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .toggle-label-wrap {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-title {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+        .toggle-sub {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        /* Toggle Switch UI */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #cbd5e1;
+            transition: .25s;
+            border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .25s;
+            border-radius: 50%;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        input:checked + .slider {
+            background-color: var(--accent);
+        }
+        input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+        .settings-status {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--success-text);
+        }
 
         /* Stats Cards */
         .stats-grid {
@@ -318,12 +400,40 @@
 <div class="container">
     <header>
         <h1>QC Reports Dashboard</h1>
-        <div style="display: flex; gap: 8px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button class="btn btn-consolidated" onclick="openConsolidatedModal()">📊 Consolidated Report</button>
             <button class="btn btn-export" onclick="exportToCSV()">📥 Export CSV</button>
             <button class="btn btn-refresh" onclick="fetchReports()">🔄 Refresh</button>
         </div>
     </header>
+
+    <!-- Admin Form & Report Configuration Toggles -->
+    <div class="settings-panel">
+        <div class="settings-group">
+            <div class="toggle-item">
+                <label class="switch">
+                    <input type="checkbox" id="toggle-mandatory-questions" checked onchange="saveFormSettings()">
+                    <span class="slider"></span>
+                </label>
+                <div class="toggle-label-wrap">
+                    <span class="toggle-title">Mandatory Question Responses</span>
+                    <span class="toggle-sub">Require answer for all items ("Not OK" always requires remark)</span>
+                </div>
+            </div>
+
+            <div class="toggle-item">
+                <label class="switch">
+                    <input type="checkbox" id="toggle-include-headers" checked onchange="saveFormSettings()">
+                    <span class="slider"></span>
+                </label>
+                <div class="toggle-label-wrap">
+                    <span class="toggle-title">Include Question Text in Shared Report</span>
+                    <span class="toggle-sub">Show checklist question headings in Shared & Consolidated reports (Taste items unaffected)</span>
+                </div>
+            </div>
+        </div>
+        <div class="settings-status" id="settings-save-status"></div>
+    </div>
 
     <div class="stats-grid">
         <div class="stat-card">
@@ -451,7 +561,6 @@
                         <label style="font-size: 0.85rem; font-weight: 700; color: var(--primary);">Select Date:</label>
                         <input type="date" id="report-target-date" style="padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem;" onchange="fetchAndGenerateConsolidatedReport()">
                     </div>
-                    <!-- Shift/Slot Selection Filter -->
                     <div style="display: flex; gap: 8px; align-items: center;">
                         <label style="font-size: 0.85rem; font-weight: 700; color: var(--primary);">Shift / Slot:</label>
                         <select id="report-target-slot" style="padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem;" onchange="fetchAndGenerateConsolidatedReport()">
@@ -461,7 +570,6 @@
                             <option value="Evening">Evening</option>
                         </select>
                     </div>
-                    <!-- Added Canteen Selection Filter -->
                     <div style="display: flex; gap: 8px; align-items: center;">
                         <label style="font-size: 0.85rem; font-weight: 700; color: var(--primary);">Canteen:</label>
                         <select id="report-target-canteen" style="padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem;" onchange="fetchAndGenerateConsolidatedReport()">
@@ -494,7 +602,6 @@ let pageSize = 10;
 let categoryChartInstance = null;
 let dayWiseChartInstance = null;
 
-// Category Normalization Map to unify Hindi / Bilingual string variants to standard English
 const categoryMap = {
     "counters": "Counters",
     "काउंटर": "Counters",
@@ -516,7 +623,6 @@ const categoryMap = {
     "खाने का स्वाद": "Taste Feedback"
 };
 
-// Strict Slot Hierarchy
 const SLOT_HIERARCHY = ["Pre-Satsang", "Post-Satsang", "Evening"];
 
 function normalizeCategory(catStr) {
@@ -550,10 +656,59 @@ function getFormattedDateWithDay(dateStr) {
     return dateObj.toLocaleDateString('en-GB', options);
 }
 
+// --- FORM SETTINGS SYNC (FIRESTORE) ---
+function loadFormSettings() {
+    db.collection("settings").doc("formConfig").get()
+      .then(function(doc) {
+          if (doc.exists) {
+              const data = doc.data();
+              document.getElementById('toggle-mandatory-questions').checked = data.mandatoryQuestions !== false;
+              document.getElementById('toggle-include-headers').checked = data.includeQuestionHeaders !== false;
+          } else {
+              saveFormSettings(true);
+          }
+      })
+      .catch(function(err) {
+          console.error("Failed to load form settings:", err);
+      });
+}
+
+function saveFormSettings(silent) {
+    const mandatoryQuestions = document.getElementById('toggle-mandatory-questions').checked;
+    const includeQuestionHeaders = document.getElementById('toggle-include-headers').checked;
+    const statusEl = document.getElementById('settings-save-status');
+
+    // Refresh consolidated report live if modal is currently open
+    const consolidatedModal = document.getElementById('consolidated-modal');
+    if (consolidatedModal && consolidatedModal.style.display === 'flex') {
+        fetchAndGenerateConsolidatedReport();
+    }
+
+    db.collection("settings").doc("formConfig").set({
+        mandatoryQuestions: mandatoryQuestions,
+        includeQuestionHeaders: includeQuestionHeaders,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true })
+    .then(function() {
+        if (!silent && statusEl) {
+            statusEl.style.color = "var(--success-text)";
+            statusEl.innerText = "✔ Settings updated live";
+            setTimeout(function() { statusEl.innerText = ""; }, 2500);
+        }
+    })
+    .catch(function(err) {
+        console.error("Error saving form settings:", err);
+        if (statusEl) {
+            statusEl.style.color = "var(--danger-text)";
+            statusEl.innerText = "✕ Failed to save setting";
+        }
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
-    // Set default date picker in consolidated report modal to today's local date
     const todayStr = new Date().toISOString().split('T')[0];
     document.getElementById('report-target-date').value = todayStr;
+    loadFormSettings();
     fetchReports();
 });
 
@@ -569,7 +724,6 @@ function fetchReports() {
               allReports.push(Object.assign({ id: doc.id }, doc.data()));
           });
 
-          // Client-side sorting fallback to ensure stability
           allReports.sort(function(a, b) {
               const timeA = (a.createdAt && a.createdAt.seconds) ? a.createdAt.seconds : 0;
               const timeB = (b.createdAt && b.createdAt.seconds) ? b.createdAt.seconds : 0;
@@ -1031,6 +1185,7 @@ async function fetchAndGenerateConsolidatedReport() {
     const targetSlotVal = document.getElementById('report-target-slot').value;
     const targetCanteenVal = document.getElementById('report-target-canteen') ? document.getElementById('report-target-canteen').value : "ALL";
     const whatsappBtn = document.getElementById('whatsapp-share-btn');
+    const includeQuestionHeaders = document.getElementById('toggle-include-headers').checked;
 
     if (!targetDateVal) {
         outputEl.innerText = "Please select a valid date to generate the report.";
@@ -1060,7 +1215,6 @@ async function fetchAndGenerateConsolidatedReport() {
         snapshot.forEach(function(doc) {
             const data = doc.data();
 
-            // STRICT FILTERING: Strict match on mode === 'visit'.
             const rawMode = data.mode ? String(data.mode).trim().toLowerCase() : '';
             if (rawMode !== 'visit') {
                 return;
@@ -1080,7 +1234,6 @@ async function fetchAndGenerateConsolidatedReport() {
 
             const slot = data.slot || "Unassigned Slot";
 
-            // FILTER BY SHIFT / SLOT IF SELECTED
             if (targetSlotVal !== "ALL" && slot.trim().toLowerCase() !== targetSlotVal.trim().toLowerCase()) {
                 return;
             }
@@ -1089,35 +1242,44 @@ async function fetchAndGenerateConsolidatedReport() {
                 ? data.canteenNumber.toString().trim() 
                 : "Unknown Canteen";
 
-            // FILTER BY CANTEEN IF SELECTED
             if (targetCanteenVal !== "ALL" && canteen.toLowerCase() !== targetCanteenVal.trim().toLowerCase()) {
                 return;
             }
 
             totalFilteredDocs++;
 
-            const exceptions = data.exceptions || [];
-
             if (!hierarchy[slot]) {
-                hierarchy[slot] = {};
+                hierarchy[slot] = {
+                    categories: {},
+                    feedback: {}
+                };
             }
 
+            const exceptions = data.exceptions || [];
             exceptions.forEach(function(ex) {
                 const rawCategory = ex.category || "General";
                 const normCategory = normalizeCategory(rawCategory);
                 const issueKey = ex.item || "Unspecified Issue";
                 const remarkText = ex.remark || "No remark provided";
 
-                if (!hierarchy[slot][normCategory]) {
-                    hierarchy[slot][normCategory] = {};
+                if (!hierarchy[slot].categories[normCategory]) {
+                    hierarchy[slot].categories[normCategory] = {};
                 }
 
-                if (!hierarchy[slot][normCategory][canteen]) {
-                    hierarchy[slot][normCategory][canteen] = [];
+                if (!hierarchy[slot].categories[normCategory][canteen]) {
+                    hierarchy[slot].categories[normCategory][canteen] = [];
                 }
 
-                hierarchy[slot][normCategory][canteen].push({ issue: issueKey, remark: remarkText });
+                hierarchy[slot].categories[normCategory][canteen].push({ issue: issueKey, remark: remarkText });
             });
+
+            const generalFeedbackText = data.generalFeedback ? String(data.generalFeedback).trim() : '';
+            if (generalFeedbackText !== '') {
+                if (!hierarchy[slot].feedback[canteen]) {
+                    hierarchy[slot].feedback[canteen] = [];
+                }
+                hierarchy[slot].feedback[canteen].push(generalFeedbackText);
+            }
         });
 
         const formattedDisplayDate = getFormattedDateWithDay(targetDateVal);
@@ -1151,16 +1313,21 @@ async function fetchAndGenerateConsolidatedReport() {
                 textReport += "⏰ *SLOT: " + slotName.toUpperCase() + "*\n";
                 textReport += "====================================\n";
 
-                const categoriesObj = hierarchy[slotName];
+                const categoriesObj = hierarchy[slotName].categories;
+                const feedbackObj = hierarchy[slotName].feedback;
                 const categories = Object.keys(categoriesObj);
+                const feedbackCanteens = Object.keys(feedbackObj);
 
-                if (categories.length === 0) {
-                    textReport += "  ✅ No issues recorded in this slot.\n\n";
+                if (categories.length === 0 && feedbackCanteens.length === 0) {
+                    textReport += "  ✅ No issues or feedback recorded in this slot.\n\n";
+                    textReport += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
                     return;
                 }
 
                 categories.forEach(function(catName) {
                     const canteensObj = categoriesObj[catName];
+                    const isTasteCategory = (catName === "Taste Feedback");
+                    const showQuestionText = isTasteCategory || includeQuestionHeaders;
                     
                     let totalCategoryIssues = 0;
                     Object.values(canteensObj).forEach(function(itemsList) {
@@ -1173,10 +1340,31 @@ async function fetchAndGenerateConsolidatedReport() {
                     Object.keys(canteensObj).sort().forEach(function(canteenNum) {
                         textReport += "      🏬 *Canteen " + canteenNum + ":*\n";
                         canteensObj[canteenNum].forEach(function(itemObj) {
-                            textReport += "          • " + itemObj.issue + " — 💬 " + itemObj.remark + "\n";
+                            if (showQuestionText) {
+                                textReport += "          • " + itemObj.issue + " — 💬 " + itemObj.remark + "\n";
+                            } else {
+                                textReport += "          • 💬 " + itemObj.remark + "\n";
+                            }
                         });
                     });
                 });
+
+                if (feedbackCanteens.length > 0) {
+                    let totalFeedbackCount = 0;
+                    Object.values(feedbackObj).forEach(function(fbList) {
+                        totalFeedbackCount += fbList.length;
+                    });
+
+                    textReport += "\n📁 *CATEGORY: GENERAL FEEDBACK / OBSERVATIONS (" + totalFeedbackCount + ")*\n";
+                    textReport += "------------------------------------\n";
+
+                    feedbackCanteens.sort().forEach(function(canteenNum) {
+                        textReport += "      🏬 *Canteen " + canteenNum + ":*\n";
+                        feedbackObj[canteenNum].forEach(function(fbText) {
+                            textReport += "          • 💬 " + fbText + "\n";
+                        });
+                    });
+                }
 
                 textReport += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
             });
