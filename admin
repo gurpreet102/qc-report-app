@@ -549,7 +549,7 @@
 
 <!-- Consolidated QC Visit Report Modal -->
 <div class="modal-overlay" id="consolidated-modal">
-    <div class="modal" style="max-width: 800px;">
+    <div class="modal" style="max-width: 820px;">
         <div class="modal-header">
             <span>📊 Consolidated QC Visit Report</span>
             <button style="border:none; background:none; cursor:pointer;" onclick="closeConsolidatedModal()">✕</button>
@@ -557,6 +557,13 @@
         <div class="modal-body">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
                 <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <label style="font-size: 0.85rem; font-weight: 700; color: var(--primary);">Report Mode:</label>
+                        <select id="report-target-mode" style="padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem;" onchange="fetchAndGenerateConsolidatedReport()">
+                            <option value="visit_new">Visit New (Canteen-wise)</option>
+                            <option value="visit">Visit (Category-wise)</option>
+                        </select>
+                    </div>
                     <div style="display: flex; gap: 8px; align-items: center;">
                         <label style="font-size: 0.85rem; font-weight: 700; color: var(--primary);">Select Date:</label>
                         <input type="date" id="report-target-date" style="padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem;" onchange="fetchAndGenerateConsolidatedReport()">
@@ -609,6 +616,10 @@ const categoryMap = {
     "बर्तन धुलाई की जगह": "Washing Area",
     "eating area": "Eating Area",
     "खाने की जगह": "Eating Area",
+    "security": "Security",
+    "सुरक्षा": "Security",
+    "old enclosure": "Old Enclosure",
+    "ओल्ड एन्क्लोश़र": "Old Enclosure",
     "pre cooking": "Pre Cooking",
     "precooking": "Pre Cooking",
     "खाना बनाने की तैयारी": "Pre Cooking",
@@ -618,7 +629,7 @@ const categoryMap = {
     "general instructions": "General Instructions",
     "जरूरी बातें": "General Instructions",
     "safety": "Safety",
-    "सुरक्षा": "Safety",
+    "सुरक्षा (safety)": "Safety",
     "taste feedback": "Taste Feedback",
     "खाने का स्वाद": "Taste Feedback"
 };
@@ -637,6 +648,8 @@ function normalizeCategory(catStr) {
     if (trimmed.includes("counter") || trimmed.includes("काउंटर")) return "Counters";
     if (trimmed.includes("washing") || trimmed.includes("धुलाई")) return "Washing Area";
     if (trimmed.includes("eating") || (trimmed.includes("खाने") && trimmed.includes("जगह"))) return "Eating Area";
+    if (trimmed.includes("old enclosure") || trimmed.includes("ओल्ड एन्क्लोश़र")) return "Old Enclosure";
+    if (trimmed.includes("security") && !trimmed.includes("safety")) return "Security";
     if (trimmed.includes("pre cooking") || trimmed.includes("तैयारी")) return "Pre Cooking";
     if (trimmed.includes("floor") || trimmed.includes("फर्श") || trimmed.includes("कैंटीन")) return "Floor & Canteen Area";
     if (trimmed.includes("instructions") || trimmed.includes("जरूरी")) return "General Instructions";
@@ -771,9 +784,9 @@ function populateCanteenModalDropdown() {
     });
 
     const sortedCanteens = Array.from(canteensSet).sort(function(a, b) {
-        const numA = parseInt(a, 10);
-        const numB = parseInt(b, 10);
-        if (!isNaN(numA) && !isNaN(numB)) {
+        const numA = parseInt(a.replace(/\D/g, ''), 10);
+        const numB = parseInt(b.replace(/\D/g, ''), 10);
+        if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
             return numA - numB;
         }
         return a.localeCompare(b);
@@ -1104,7 +1117,7 @@ function viewReport(id) {
         '<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.85rem;">' +
             '<div><strong>Canteen:</strong> ' + (report.canteenNumber || 'N/A') + '</div>' +
             '<div><strong>Sewadar:</strong> ' + (report.sewadarName || 'N/A') + '</div>' +
-            '<div><strong>DIC:</strong> ' + (report.dicName || 'N/A') + '</div>' +
+            '<div><strong>DIC / Slot:</strong> ' + (report.dicName || report.slot || 'N/A') + '</div>' +
             '<div><strong>Date:</strong> ' + (report.createdAt ? new Date(report.createdAt.seconds * 1000).toLocaleString('en-GB') : (report.date || 'N/A')) + '</div>' +
         '</div>' +
     '</div>' +
@@ -1181,6 +1194,7 @@ function closeConsolidatedModal() {
 
 async function fetchAndGenerateConsolidatedReport() {
     const outputEl = document.getElementById('report-output');
+    const targetModeVal = document.getElementById('report-target-mode') ? document.getElementById('report-target-mode').value : "visit_new";
     const targetDateVal = document.getElementById('report-target-date').value;
     const targetSlotVal = document.getElementById('report-target-slot').value;
     const targetCanteenVal = document.getElementById('report-target-canteen') ? document.getElementById('report-target-canteen').value : "ALL";
@@ -1209,6 +1223,8 @@ async function fetchAndGenerateConsolidatedReport() {
             return;
         }
 
+        // For visit mode:     hierarchy[slot] = { categories: { [catName]: { [canteen]: [...] } }, feedback: { [canteen]: [...] } }
+        // For visit_new mode: hierarchy[slot] = { canteens: { [canteen]: { sewadar: '...', categories: { [catName]: [...] }, issueCount: 0 } }, feedback: [...] }
         const hierarchy = {};
         let totalFilteredDocs = 0;
 
@@ -1216,7 +1232,7 @@ async function fetchAndGenerateConsolidatedReport() {
             const data = doc.data();
 
             const rawMode = data.mode ? String(data.mode).trim().toLowerCase() : '';
-            if (rawMode !== 'visit') {
+            if (rawMode !== targetModeVal) {
                 return;
             }
 
@@ -1248,37 +1264,80 @@ async function fetchAndGenerateConsolidatedReport() {
 
             totalFilteredDocs++;
 
-            if (!hierarchy[slot]) {
-                hierarchy[slot] = {
-                    categories: {},
-                    feedback: {}
-                };
-            }
-
-            const exceptions = data.exceptions || [];
-            exceptions.forEach(function(ex) {
-                const rawCategory = ex.category || "General";
-                const normCategory = normalizeCategory(rawCategory);
-                const issueKey = ex.item || "Unspecified Issue";
-                const remarkText = ex.remark || "No remark provided";
-
-                if (!hierarchy[slot].categories[normCategory]) {
-                    hierarchy[slot].categories[normCategory] = {};
+            if (targetModeVal === 'visit_new') {
+                if (!hierarchy[slot]) {
+                    hierarchy[slot] = {
+                        canteens: {},
+                        feedback: []
+                    };
                 }
 
-                if (!hierarchy[slot].categories[normCategory][canteen]) {
-                    hierarchy[slot].categories[normCategory][canteen] = [];
+                if (!hierarchy[slot].canteens[canteen]) {
+                    hierarchy[slot].canteens[canteen] = {
+                        sewadar: (data.sewadarName && data.sewadarName !== 'Not Specified') ? String(data.sewadarName).trim() : '',
+                        categories: {},
+                        issueCount: 0
+                    };
+                } else if (data.sewadarName && data.sewadarName !== 'Not Specified' && !hierarchy[slot].canteens[canteen].sewadar) {
+                    hierarchy[slot].canteens[canteen].sewadar = String(data.sewadarName).trim();
                 }
 
-                hierarchy[slot].categories[normCategory][canteen].push({ issue: issueKey, remark: remarkText });
-            });
+                const exceptions = data.exceptions || [];
+                exceptions.forEach(function(ex) {
+                    const rawCategory = ex.category || "General";
+                    const normCategory = normalizeCategory(rawCategory);
+                    const issueKey = ex.item || "Unspecified Issue";
+                    const remarkText = ex.remark || "No remark provided";
 
-            const generalFeedbackText = data.generalFeedback ? String(data.generalFeedback).trim() : '';
-            if (generalFeedbackText !== '') {
-                if (!hierarchy[slot].feedback[canteen]) {
-                    hierarchy[slot].feedback[canteen] = [];
+                    if (!hierarchy[slot].canteens[canteen].categories[normCategory]) {
+                        hierarchy[slot].canteens[canteen].categories[normCategory] = [];
+                    }
+
+                    hierarchy[slot].canteens[canteen].categories[normCategory].push({
+                        issue: issueKey,
+                        remark: remarkText
+                    });
+                    hierarchy[slot].canteens[canteen].issueCount += 1;
+                });
+
+                const generalFeedbackText = data.generalFeedback ? String(data.generalFeedback).trim() : '';
+                if (generalFeedbackText !== '' && !hierarchy[slot].feedback.includes(generalFeedbackText)) {
+                    hierarchy[slot].feedback.push(generalFeedbackText);
                 }
-                hierarchy[slot].feedback[canteen].push(generalFeedbackText);
+            } else {
+                // Standard 'visit' mode: Slot -> Category -> Canteen
+                if (!hierarchy[slot]) {
+                    hierarchy[slot] = {
+                        categories: {},
+                        feedback: {}
+                    };
+                }
+
+                const exceptions = data.exceptions || [];
+                exceptions.forEach(function(ex) {
+                    const rawCategory = ex.category || "General";
+                    const normCategory = normalizeCategory(rawCategory);
+                    const issueKey = ex.item || "Unspecified Issue";
+                    const remarkText = ex.remark || "No remark provided";
+
+                    if (!hierarchy[slot].categories[normCategory]) {
+                        hierarchy[slot].categories[normCategory] = {};
+                    }
+
+                    if (!hierarchy[slot].categories[normCategory][canteen]) {
+                        hierarchy[slot].categories[normCategory][canteen] = [];
+                    }
+
+                    hierarchy[slot].categories[normCategory][canteen].push({ issue: issueKey, remark: remarkText });
+                });
+
+                const generalFeedbackText = data.generalFeedback ? String(data.generalFeedback).trim() : '';
+                if (generalFeedbackText !== '') {
+                    if (!hierarchy[slot].feedback[canteen]) {
+                        hierarchy[slot].feedback[canteen] = [];
+                    }
+                    hierarchy[slot].feedback[canteen].push(generalFeedbackText);
+                }
             }
         });
 
@@ -1313,60 +1372,122 @@ async function fetchAndGenerateConsolidatedReport() {
                 textReport += "⏰ *SLOT: " + slotName.toUpperCase() + "*\n";
                 textReport += "====================================\n";
 
-                const categoriesObj = hierarchy[slotName].categories;
-                const feedbackObj = hierarchy[slotName].feedback;
-                const categories = Object.keys(categoriesObj);
-                const feedbackCanteens = Object.keys(feedbackObj);
-
-                if (categories.length === 0 && feedbackCanteens.length === 0) {
-                    textReport += "  ✅ No issues or feedback recorded in this slot.\n\n";
-                    textReport += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
-                    return;
-                }
-
-                categories.forEach(function(catName) {
-                    const canteensObj = categoriesObj[catName];
-                    const isTasteCategory = (catName === "Taste Feedback");
-                    const showQuestionText = isTasteCategory || includeQuestionHeaders;
-                    
-                    let totalCategoryIssues = 0;
-                    Object.values(canteensObj).forEach(function(itemsList) {
-                        totalCategoryIssues += itemsList.length;
+                if (targetModeVal === 'visit_new') {
+                    // Canteen-first hierarchy: Slot -> Canteen -> Category -> Remarks
+                    const canteensObj = hierarchy[slotName].canteens;
+                    const feedbackList = hierarchy[slotName].feedback;
+                    const sortedCanteens = Object.keys(canteensObj).sort(function(a, b) {
+                        const numA = parseInt(a.replace(/\D/g, ''), 10);
+                        const numB = parseInt(b.replace(/\D/g, ''), 10);
+                        if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+                            return numA - numB;
+                        }
+                        return a.localeCompare(b);
                     });
 
-                    textReport += "\n📁 *CATEGORY: " + catName.toUpperCase() + " (" + totalCategoryIssues + ")*\n";
-                    textReport += "------------------------------------\n";
+                    if (sortedCanteens.length === 0 && feedbackList.length === 0) {
+                        textReport += "  ✅ No issues or feedback recorded in this slot.\n\n";
+                        textReport += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
+                        return;
+                    }
 
-                    Object.keys(canteensObj).sort().forEach(function(canteenNum) {
-                        textReport += "      🏬 *Canteen " + canteenNum + ":*\n";
-                        canteensObj[canteenNum].forEach(function(itemObj) {
-                            if (showQuestionText) {
-                                textReport += "          • " + itemObj.issue + " — 💬 " + itemObj.remark + "\n";
-                            } else {
-                                textReport += "          • 💬 " + itemObj.remark + "\n";
-                            }
+                    sortedCanteens.forEach(function(canteenKey) {
+                        const cData = canteensObj[canteenKey];
+                        const displayCanteen = canteenKey.toUpperCase().startsWith('C-') ? canteenKey : ('C-' + canteenKey);
+                        const sewadarSuffix = cData.sewadar ? (' (Sewadar: ' + cData.sewadar + ')') : '';
+
+                        textReport += "\n🏬 *CANTEEN: " + displayCanteen + "*" + sewadarSuffix + "\n";
+                        textReport += "------------------------------------\n";
+
+                        const catNames = Object.keys(cData.categories);
+                        if (catNames.length > 0 && cData.issueCount > 0) {
+                            textReport += "⚠️ *EXCEPTIONS & REMARKS (" + cData.issueCount + "):*\n\n";
+                            catNames.forEach(function(catName) {
+                                const isTasteCategory = (catName === "Taste Feedback");
+                                const showQuestionText = isTasteCategory || includeQuestionHeaders;
+
+                                textReport += "📌 *" + catName.toUpperCase() + "*\n";
+                                cData.categories[catName].forEach(function(itemObj) {
+                                    if (showQuestionText) {
+                                        textReport += " ❌ " + itemObj.issue + "\n";
+                                        textReport += "    ➥ 💬 " + itemObj.remark + "\n";
+                                    } else {
+                                        textReport += " ➥ 💬 " + itemObj.remark + "\n";
+                                    }
+                                });
+                                textReport += "\n";
+                            });
+                        } else {
+                            textReport += "✅ *ALL CHECKED ITEMS COMPLIANT*\nNo exceptions or issues noted during Quality Check Sewa.\n";
+                        }
+                    });
+
+                    if (feedbackList.length > 0) {
+                        textReport += "\n📝 *GENERAL FEEDBACK / OBSERVATIONS:*\n";
+                        textReport += "------------------------------------\n";
+                        feedbackList.forEach(function(fbText) {
+                            textReport += " • 💬 " + fbText + "\n";
+                        });
+                    }
+
+                    textReport += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
+                } else {
+                    // Standard 'visit' mode: Slot -> Category -> Canteen -> Remarks
+                    const categoriesObj = hierarchy[slotName].categories;
+                    const feedbackObj = hierarchy[slotName].feedback;
+                    const categories = Object.keys(categoriesObj);
+                    const feedbackCanteens = Object.keys(feedbackObj);
+
+                    if (categories.length === 0 && feedbackCanteens.length === 0) {
+                        textReport += "  ✅ No issues or feedback recorded in this slot.\n\n";
+                        textReport += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
+                        return;
+                    }
+
+                    categories.forEach(function(catName) {
+                        const canteensObj = categoriesObj[catName];
+                        const isTasteCategory = (catName === "Taste Feedback");
+                        const showQuestionText = isTasteCategory || includeQuestionHeaders;
+                        
+                        let totalCategoryIssues = 0;
+                        Object.values(canteensObj).forEach(function(itemsList) {
+                            totalCategoryIssues += itemsList.length;
+                        });
+
+                        textReport += "\n📁 *CATEGORY: " + catName.toUpperCase() + " (" + totalCategoryIssues + ")*\n";
+                        textReport += "------------------------------------\n";
+
+                        Object.keys(canteensObj).sort().forEach(function(canteenNum) {
+                            textReport += "      🏬 *Canteen " + canteenNum + ":*\n";
+                            canteensObj[canteenNum].forEach(function(itemObj) {
+                                if (showQuestionText) {
+                                    textReport += "          • " + itemObj.issue + " — 💬 " + itemObj.remark + "\n";
+                                } else {
+                                    textReport += "          • 💬 " + itemObj.remark + "\n";
+                                }
+                            });
                         });
                     });
-                });
 
-                if (feedbackCanteens.length > 0) {
-                    let totalFeedbackCount = 0;
-                    Object.values(feedbackObj).forEach(function(fbList) {
-                        totalFeedbackCount += fbList.length;
-                    });
-
-                    textReport += "\n📁 *CATEGORY: GENERAL FEEDBACK / OBSERVATIONS (" + totalFeedbackCount + ")*\n";
-                    textReport += "------------------------------------\n";
-
-                    feedbackCanteens.sort().forEach(function(canteenNum) {
-                        textReport += "      🏬 *Canteen " + canteenNum + ":*\n";
-                        feedbackObj[canteenNum].forEach(function(fbText) {
-                            textReport += "          • 💬 " + fbText + "\n";
+                    if (feedbackCanteens.length > 0) {
+                        let totalFeedbackCount = 0;
+                        Object.values(feedbackObj).forEach(function(fbList) {
+                            totalFeedbackCount += fbList.length;
                         });
-                    });
-                }
 
-                textReport += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
+                        textReport += "\n📁 *CATEGORY: GENERAL FEEDBACK / OBSERVATIONS (" + totalFeedbackCount + ")*\n";
+                        textReport += "------------------------------------\n";
+
+                        feedbackCanteens.sort().forEach(function(canteenNum) {
+                            textReport += "      🏬 *Canteen " + canteenNum + ":*\n";
+                            feedbackObj[canteenNum].forEach(function(fbText) {
+                                textReport += "          • 💬 " + fbText + "\n";
+                            });
+                        });
+                    }
+
+                    textReport += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
+                }
             });
         }
 
@@ -1432,7 +1553,7 @@ function exportToCSV() {
             dateFormatted,
             '"' + (r.canteenNumber || '').toString().replace(/"/g, '""') + '"',
             '"' + (r.sewadarName || '').replace(/"/g, '""') + '"',
-            '"' + (r.dicName || '').replace(/"/g, '""') + '"',
+            '"' + (r.dicName || r.slot || '').replace(/"/g, '""') + '"',
             r.exceptionsCount || 0,
             '"' + flaggedCats.replace(/"/g, '""') + '"',
             '"' + remarksSummary.replace(/"/g, '""') + '"',
