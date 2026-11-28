@@ -587,6 +587,11 @@
             line-height: 1.5;
         }
 
+        .canteen-highlight {
+            color: #dc2626;
+            font-weight: 800;
+        }
+
         .modal-footer {
             padding: 14px 20px;
             border-top: 1px solid var(--border-color);
@@ -688,6 +693,7 @@
 
 <script>
 let currentLang = 'en';
+let latestPlainTextReport = '';
 
 // Admin-controlled settings synced silently from Firestore (defaults preserve original behavior)
 let appSettings = {
@@ -921,6 +927,18 @@ const AUDIT_DATA = [
         ]
     }
 ];
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function renderReportHtmlPreview(plainText) {
+    const escaped = escapeHtml(plainText);
+    return escaped.replace(/\*(C-\d+)\*/g, '<span class="canteen-highlight">$1</span>');
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('ui-app-title').innerText = UI_TEXT[currentLang].title;
@@ -1616,13 +1634,11 @@ function validateForm() {
             if (textarea) textarea.classList.remove('input-error');
             card.classList.remove('card-error');
 
-            // Only require a selection when admin toggle mandatoryQuestions is enabled
             if (!status && appSettings.mandatoryQuestions) {
                 card.classList.add('card-error');
                 isValid = false;
                 if (!firstErrorElement) firstErrorElement = card;
             } else if (status === 'Not OK' && textarea && !textarea.value.trim()) {
-                // Mandatory remarks for "Not OK" always enforced regardless of toggle
                 textarea.classList.add('input-error');
                 card.classList.add('card-error');
                 isValid = false;
@@ -1656,11 +1672,17 @@ function generateVisitNewReport(slot, generalFeedback, now, dateStr) {
         canteenSewadars[c] = val;
     });
 
-    let report = `📋 *QC VISIT REPORT*\n`;
-    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-    report += `⏰ *${currentLang === 'hi' ? 'स्लॉट' : 'Slot'}:* ${slot}\n`;
-    report += `📅 *${currentLang === 'hi' ? 'तारीख' : 'Date'}:* ${dateStr}\n`;
-    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
+    let report = `📋 *QC VISIT REPORT*
+`;
+    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+    report += `⏰ *${currentLang === 'hi' ? 'स्लॉट' : 'Slot'}:* ${slot}
+`;
+    report += `📅 *${currentLang === 'hi' ? 'तारीख' : 'Date'}:* ${dateStr}
+`;
+    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+`;
 
     const allCards = document.querySelectorAll('.check-card');
 
@@ -1742,27 +1764,36 @@ function generateVisitNewReport(slot, generalFeedback, now, dateStr) {
             remarks: item.remarks.join(' | ')
         }));
 
-        // Build per-canteen section text
-        let canteenSectionText = `🏬 *${currentLang === 'hi' ? 'कैंटीन' : 'CANTEEN'}: ${canteenLabel}*${sewadarTag}\n`;
-        canteenSectionText += `------------------------------------\n`;
+        // Build per-canteen section text (no 🏬 icon, no "CANTEEN:" label, bold *C-X*)
+        let canteenSectionText = `*${canteenLabel}*${sewadarTag}
+`;
+        canteenSectionText += `------------------------------------
+`;
 
         if (exceptionsList.length > 0) {
-            canteenSectionText += `⚠️ *${currentLang === 'hi' ? 'ध्यान देने वाली बातें / कमियां' : 'EXCEPTIONS & REMARKS'} (${exceptionsList.length}):*\n\n`;
             for (const cat in groupedForText) {
-                canteenSectionText += `📌 *${cat.toUpperCase()}*\n`;
+                canteenSectionText += `*${cat.toUpperCase()}*
+`;
                 groupedForText[cat].forEach(item => {
                     const showItemHeader = item.isTaste || appSettings.includeQuestionHeaders;
                     if (showItemHeader) {
-                        canteenSectionText += ` ❌ ${item.text}\n`;
+                        canteenSectionText += ` • ${item.text}
+`;
                     }
-                    canteenSectionText += `${showItemHeader ? '    ' : ' '}➥ 💬 ${item.remark}\n`;
+                    canteenSectionText += `${showItemHeader ? '    ' : ' '}➥ ${item.remark}
+`;
                 });
-                canteenSectionText += `\n`;
+                canteenSectionText += `
+`;
             }
         } else {
             canteenSectionText += currentLang === 'hi'
-                ? `✅ *सब कुछ ठीक पाया गया*\nकोई कमी या समस्या दर्ज नहीं की गई है।\n\n`
-                : `✅ *ALL CHECKED ITEMS COMPLIANT*\nNo exceptions or issues noted during Quality Check Sewa.\n\n`;
+                ? `कोई कमी या समस्या दर्ज नहीं की गई है।
+
+`
+                : `No exceptions or issues noted during Quality Check Sewa.
+
+`;
         }
 
         report += canteenSectionText;
@@ -1792,16 +1823,21 @@ function generateVisitNewReport(slot, generalFeedback, now, dateStr) {
     });
 
     if (generalFeedback) {
-        report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-        report += `📝 *${currentLang === 'hi' ? 'सामान्य सुझाव / टिप्पणी' : 'GENERAL FEEDBACK / OBSERVATIONS'}:*\n${generalFeedback}\n\n`;
+        report += `━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+        report += `📝 *${currentLang === 'hi' ? 'सामान्य सुझाव / टिप्पणी' : 'GENERAL FEEDBACK / OBSERVATIONS'}:*
+${generalFeedback}
+
+`;
     }
 
     localStorage.removeItem(DRAFT_KEY);
     lockForm(true);
     document.getElementById('draft-status-msg').innerText = UI_TEXT[currentLang].formLockedMsg;
 
+    latestPlainTextReport = report;
     document.getElementById('report-timestamp').innerText = dateStr;
-    document.getElementById('report-text').innerText = report;
+    document.getElementById('report-text').innerHTML = renderReportHtmlPreview(report);
     document.getElementById('modal').style.display = 'flex';
 }
 
@@ -1824,17 +1860,27 @@ function generateReport() {
     const dic = isVisitMode ? null : document.getElementById('dic_name').value.trim();
     const slot = isVisitMode ? document.getElementById('slot_selection').value.trim() : null;
 
-    let report = isVisitMode ? `📋 *QC VISIT REPORT*\n` : `📋 *QC REPORT*\n`;
-    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-    report += `👤 *${currentLang === 'hi' ? 'सेवादार का नाम' : 'Sewadar Name'}:* ${sewadar}\n`;
-    report += `🏬 *${currentLang === 'hi' ? 'कैंटीन नंबर' : 'Canteen Number'}:* ${canteen}\n`;
+    let report = isVisitMode ? `📋 *QC VISIT REPORT*
+` : `📋 *QC REPORT*
+`;
+    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+    report += `👤 *${currentLang === 'hi' ? 'सेवादार का नाम' : 'Sewadar Name'}:* ${sewadar}
+`;
+    report += `🏬 *${currentLang === 'hi' ? 'कैंटीन नंबर' : 'Canteen Number'}:* ${canteen}
+`;
     if (isVisitMode) {
-        report += `⏰ *${currentLang === 'hi' ? 'स्लॉट' : 'Slot'}:* ${slot}\n`;
+        report += `⏰ *${currentLang === 'hi' ? 'स्लॉट' : 'Slot'}:* ${slot}
+`;
     } else {
-        report += `👔 *${currentLang === 'hi' ? 'डीआईसी का नाम' : 'DIC Name'}:* ${dic}\n`;
+        report += `👔 *${currentLang === 'hi' ? 'डीआईसी का नाम' : 'DIC Name'}:* ${dic}
+`;
     }
-    report += `📅 *${currentLang === 'hi' ? 'तारीख' : 'Date'}:* ${dateStr}\n`;
-    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n`;
+    report += `📅 *${currentLang === 'hi' ? 'तारीख' : 'Date'}:* ${dateStr}
+`;
+    report += `━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+`;
 
     const notOkCards = document.querySelectorAll('.check-card[data-status="Not OK"]');
     const allCards = document.querySelectorAll('.check-card');
@@ -1905,7 +1951,9 @@ function generateReport() {
     }));
 
     if (notOkCards.length > 0) {
-        report += `⚠️ *${currentLang === 'hi' ? 'ध्यान देने वाली बातें / कमियां' : 'EXCEPTIONS & REMARKS'} (${notOkCards.length}):*\n\n`;
+        report += `⚠️ *${currentLang === 'hi' ? 'ध्यान देने वाली बातें / कमियां' : 'EXCEPTIONS & REMARKS'} (${notOkCards.length}):*
+
+`;
 
         const grouped = {};
         notOkCards.forEach(card => {
@@ -1919,31 +1967,41 @@ function generateReport() {
         });
 
         for (const cat in grouped) {
-            report += `📌 *${cat.toUpperCase()}*\n`;
+            report += `📌 *${cat.toUpperCase()}*
+`;
             grouped[cat].forEach(item => {
-                // Taste items always include their item name; other categories respect includeQuestionHeaders
                 const showItemHeader = item.isTaste || appSettings.includeQuestionHeaders;
                 if (showItemHeader) {
-                    report += ` ❌ ${item.text}\n`;
+                    report += ` ❌ ${item.text}
+`;
                 }
-
-                // "Remark" / "विवरण" label removed across both Normal and Visit modes
-                report += `${showItemHeader ? '    ' : ' '}➥ 💬 ${item.remark}\n`;
+                report += `${showItemHeader ? '    ' : ' '}➥ 💬 ${item.remark}
+`;
             });
-            report += `\n`;
+            report += `
+`;
         }
     } else {
         report += currentLang === 'hi' 
-            ? `✅ *सब कुछ ठीक पाया गया*\nकोई कमी या समस्या दर्ज नहीं की गई है।\n\n`
-            : `✅ *ALL CHECKED ITEMS COMPLIANT*\nNo exceptions or issues noted during Quality Check Sewa.\n\n`;
+            ? `✅ *सब कुछ ठीक पाया गया*
+कोई कमी या समस्या दर्ज नहीं की गई है।
+
+`
+            : `✅ *ALL CHECKED ITEMS COMPLIANT*
+No exceptions or issues noted during Quality Check Sewa.
+
+`;
     }
 
     if (generalFeedback) {
-        report += `━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-        report += `📝 *${currentLang === 'hi' ? 'सामान्य सुझाव / टिप्पणी' : 'GENERAL FEEDBACK / OBSERVATIONS'}:*\n${generalFeedback}\n\n`;
+        report += `━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+        report += `📝 *${currentLang === 'hi' ? 'सामान्य सुझाव / टिप्पणी' : 'GENERAL FEEDBACK / OBSERVATIONS'}:*
+${generalFeedback}
+
+`;
     }
 
-    // Save Payload to Firestore (Backend storage schema completely unchanged)
     const payload = {
         mode: isVisitMode ? 'visit' : 'regular',
         sewadarName: sewadar,
@@ -1977,6 +2035,7 @@ function generateReport() {
     lockForm(true);
     document.getElementById('draft-status-msg').innerText = UI_TEXT[currentLang].formLockedMsg;
 
+    latestPlainTextReport = report;
     document.getElementById('report-timestamp').innerText = dateStr;
     document.getElementById('report-text').innerText = report;
     document.getElementById('modal').style.display = 'flex';
@@ -1989,17 +2048,17 @@ function setupEventListeners() {
     });
     
     document.getElementById('btn-copy').addEventListener('click', () => {
-        const text = document.getElementById('report-text').innerText;
+        const text = latestPlainTextReport || document.getElementById('report-text').innerText;
         navigator.clipboard.writeText(text).then(() => alert(currentLang === 'hi' ? 'रिपोर्ट कॉपी हो गई है!' : 'Report copied to clipboard!'));
     });
 
     document.getElementById('btn-share-wa').addEventListener('click', () => {
-        const text = document.getElementById('report-text').innerText;
+        const text = latestPlainTextReport || document.getElementById('report-text').innerText;
         window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
     });
 
     document.getElementById('btn-share-native').addEventListener('click', () => {
-        const text = document.getElementById('report-text').innerText;
+        const text = latestPlainTextReport || document.getElementById('report-text').innerText;
         if (navigator.share) {
             navigator.share({ title: isAnyVisitMode ? 'QC Visit Report' : 'QC Report', text: text }).catch(() => {});
         } else {
