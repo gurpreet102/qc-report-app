@@ -26,7 +26,8 @@
       const db = firebase.firestore();
       
       db.settings({
-        experimentalForceLongPolling: true
+        experimentalForceLongPolling: true,
+        merge: true
       });
 
       db.enablePersistence({ synchronizeTabs: true }).catch(function() {});
@@ -393,6 +394,11 @@
             max-height: 55vh;
             overflow-y: auto;
         }
+
+        .canteen-highlight {
+            color: #f87171;
+            font-weight: 800;
+        }
     </style>
 </head>
 <body>
@@ -605,6 +611,7 @@ let allReports = [];
 let currentFilteredData = [];
 let currentPage = 1;
 let pageSize = 10;
+let latestConsolidatedPlainText = '';
 
 let categoryChartInstance = null;
 let dayWiseChartInstance = null;
@@ -635,6 +642,18 @@ const categoryMap = {
 };
 
 const SLOT_HIERARCHY = ["Pre-Satsang", "Post-Satsang", "Evening"];
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function renderConsolidatedHtmlPreview(plainText) {
+    const escaped = escapeHtml(plainText);
+    return escaped.replace(/\*(C-\d+)\*/g, '<span class="canteen-highlight">$1</span>');
+}
 
 function normalizeCategory(catStr) {
     if (!catStr) return "Uncategorized";
@@ -796,7 +815,8 @@ function populateCanteenModalDropdown() {
     canteenSelect.innerHTML = '<option value="ALL">All Canteens</option>';
     
     sortedCanteens.forEach(function(canteen) {
-        canteenSelect.innerHTML += '<option value="' + canteen + '">Canteen ' + canteen + '</option>';
+        const label = canteen.toUpperCase().startsWith('C-') ? canteen : ('Canteen ' + canteen);
+        canteenSelect.innerHTML += '<option value="' + canteen + '">' + label + '</option>';
     });
 
     canteenSelect.value = canteensSet.has(currentSelected) ? currentSelected : "ALL";
@@ -833,7 +853,8 @@ function updateStatsAndVisuals(filteredData) {
         pillsContainer.innerHTML = categoryEntries.map(function(entry) {
             const cat = entry[0];
             const count = entry[1];
-            return '<div class="category-pill" onclick="filterByCategoryDirect(\'' + cat + '\')" title="Filter table by ' + cat + '">' +
+            const safeCat = cat.replace(/'/g, "\\'");
+            return '<div class="category-pill" onclick="filterByCategoryDirect(\'' + safeCat + '\')" title="Filter table by ' + cat + '">' +
                 '<span>' + cat + '</span>' +
                 '<span class="category-pill-count">' + count + '</span>' +
             '</div>';
@@ -1089,18 +1110,20 @@ function renderTable(data) {
             if (failedCats.length > 0) {
                 categoryTags = failedCats.map(function(c) {
                     const normCat = normalizeCategory(c.category);
-                    return '<span style="display:inline-block; margin:2px; padding:2px 6px; background:#fef3c7; color:#92400e; border-radius:4px; font-size:0.75rem; font-weight:600; cursor:pointer;" onclick="filterByCategoryDirect(\'' + normCat + '\')">' + normCat + ' (' + c.issueCount + ')</span>';
+                    const safeNormCat = normCat.replace(/'/g, "\\'");
+                    return '<span style="display:inline-block; margin:2px; padding:2px 6px; background:#fef3c7; color:#92400e; border-radius:4px; font-size:0.75rem; font-weight:600; cursor:pointer;" onclick="filterByCategoryDirect(\'' + safeNormCat + '\')">' + normCat + ' (' + c.issueCount + ')</span>';
                 }).join(' ');
             }
         }
 
+        const safeId = String(r.id).replace(/'/g, "\\'");
         html += '<tr>' +
             '<td>' + dateFormatted + '</td>' +
             '<td><strong>' + (r.canteenNumber || 'N/A') + '</strong></td>' +
             '<td>' + (r.sewadarName || 'N/A') + '</td>' +
             '<td>' + badge + '</td>' +
             '<td>' + categoryTags + '</td>' +
-            '<td><button class="btn-view" onclick="viewReport(\'' + r.id + '\')">View Analysis</button></td>' +
+            '<td><button class="btn-view" onclick="viewReport(\'' + safeId + '\')">View Analysis</button></td>' +
         '</tr>';
     });
 
@@ -1128,7 +1151,7 @@ function viewReport(id) {
             const normCategory = normalizeCategory(sec.category);
             const isClean = sec.issueCount === 0;
             const cardBg = isClean ? '#ffffff' : '#fff1f2';
-            const cardBorder = isClean ? '#fecdd3' : '#fecdd3';
+            const cardBorder = isClean ? '#e2e8f0' : '#fecdd3';
             const statusBadge = isClean 
                 ? '<span style="background:#f1f5f9; color:#64748b; padding:2px 8px; border-radius:10px; font-weight:600; font-size:0.75rem;">0 ISSUES</span>'
                 : '<span style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:10px; font-weight:700; font-size:0.75rem;">' + sec.issueCount + ' ISSUES</span>';
@@ -1202,6 +1225,7 @@ async function fetchAndGenerateConsolidatedReport() {
     const includeQuestionHeaders = document.getElementById('toggle-include-headers').checked;
 
     if (!targetDateVal) {
+        latestConsolidatedPlainText = '';
         outputEl.innerText = "Please select a valid date to generate the report.";
         whatsappBtn.style.display = 'none';
         return;
@@ -1209,7 +1233,7 @@ async function fetchAndGenerateConsolidatedReport() {
 
     let filterStatusMsg = "Fetching data for " + targetDateVal;
     if (targetSlotVal !== "ALL") filterStatusMsg += " (" + targetSlotVal + ")";
-    if (targetCanteenVal !== "ALL") filterStatusMsg += " (Canteen " + targetCanteenVal + ")";
+    if (targetCanteenVal !== "ALL") filterStatusMsg += " (" + targetCanteenVal + ")";
     filterStatusMsg += "...";
 
     outputEl.innerText = filterStatusMsg;
@@ -1219,12 +1243,11 @@ async function fetchAndGenerateConsolidatedReport() {
         const snapshot = await db.collection("reports").get();
 
         if (snapshot.empty) {
+            latestConsolidatedPlainText = '';
             outputEl.innerText = "No records found in Firestore database.";
             return;
         }
 
-        // For visit mode:     hierarchy[slot] = { categories: { [catName]: { [canteen]: [...] } }, feedback: { [canteen]: [...] } }
-        // For visit_new mode: hierarchy[slot] = { canteens: { [canteen]: { sewadar: '...', categories: { [catName]: [...] }, issueCount: 0 } }, feedback: [...] }
         const hierarchy = {};
         let totalFilteredDocs = 0;
 
@@ -1349,7 +1372,8 @@ async function fetchAndGenerateConsolidatedReport() {
             textReport += "⏰ *SHIFT:* " + targetSlotVal.toUpperCase() + "\n";
         }
         if (targetCanteenVal !== "ALL") {
-            textReport += "🏬 *CANTEEN:* " + targetCanteenVal + "\n";
+            const headerCanteenDisplay = targetCanteenVal.toUpperCase().startsWith('C-') ? targetCanteenVal : ('C-' + targetCanteenVal);
+            textReport += (targetModeVal === 'visit_new' ? ("*" + headerCanteenDisplay + "*\n") : ("🏬 *CANTEEN:* " + targetCanteenVal + "\n"));
         }
         textReport += "📝 *TOTAL AUDITS ON THIS DAY:* " + totalFilteredDocs + "\n";
         textReport += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
@@ -1363,9 +1387,9 @@ async function fetchAndGenerateConsolidatedReport() {
         });
 
         if (sortedSlots.length === 0 || totalFilteredDocs === 0) {
-            let noDataMsg = "✅ No visits or exceptions reported for date: " + formattedDisplayDate;
+            let noDataMsg = "No visits or exceptions reported for date: " + formattedDisplayDate;
             if (targetSlotVal !== "ALL") noDataMsg += " (" + targetSlotVal + ")";
-            if (targetCanteenVal !== "ALL") noDataMsg += " (Canteen " + targetCanteenVal + ")";
+            if (targetCanteenVal !== "ALL") noDataMsg += " (" + targetCanteenVal + ")";
             textReport += noDataMsg + ".";
         } else {
             sortedSlots.forEach(function(slotName) {
@@ -1373,7 +1397,7 @@ async function fetchAndGenerateConsolidatedReport() {
                 textReport += "====================================\n";
 
                 if (targetModeVal === 'visit_new') {
-                    // Canteen-first hierarchy: Slot -> Canteen -> Category -> Remarks
+                    // Canteen-first hierarchy: Slot -> Canteen -> Category -> Remarks (clean format)
                     const canteensObj = hierarchy[slotName].canteens;
                     const feedbackList = hierarchy[slotName].feedback;
                     const sortedCanteens = Object.keys(canteensObj).sort(function(a, b) {
@@ -1386,7 +1410,7 @@ async function fetchAndGenerateConsolidatedReport() {
                     });
 
                     if (sortedCanteens.length === 0 && feedbackList.length === 0) {
-                        textReport += "  ✅ No issues or feedback recorded in this slot.\n\n";
+                        textReport += "No issues or feedback recorded in this slot.\n\n";
                         textReport += "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
                         return;
                     }
@@ -1396,29 +1420,28 @@ async function fetchAndGenerateConsolidatedReport() {
                         const displayCanteen = canteenKey.toUpperCase().startsWith('C-') ? canteenKey : ('C-' + canteenKey);
                         const sewadarSuffix = cData.sewadar ? (' (Sewadar: ' + cData.sewadar + ')') : '';
 
-                        textReport += "\n🏬 *CANTEEN: " + displayCanteen + "*" + sewadarSuffix + "\n";
+                        textReport += "\n*" + displayCanteen + "*" + sewadarSuffix + "\n";
                         textReport += "------------------------------------\n";
 
                         const catNames = Object.keys(cData.categories);
                         if (catNames.length > 0 && cData.issueCount > 0) {
-                            textReport += "⚠️ *EXCEPTIONS & REMARKS (" + cData.issueCount + "):*\n\n";
                             catNames.forEach(function(catName) {
                                 const isTasteCategory = (catName === "Taste Feedback");
                                 const showQuestionText = isTasteCategory || includeQuestionHeaders;
 
-                                textReport += "📌 *" + catName.toUpperCase() + "*\n";
+                                textReport += "*" + catName.toUpperCase() + "*\n";
                                 cData.categories[catName].forEach(function(itemObj) {
                                     if (showQuestionText) {
-                                        textReport += " ❌ " + itemObj.issue + "\n";
-                                        textReport += "    ➥ 💬 " + itemObj.remark + "\n";
+                                        textReport += " • " + itemObj.issue + "\n";
+                                        textReport += "    ➥ " + itemObj.remark + "\n";
                                     } else {
-                                        textReport += " ➥ 💬 " + itemObj.remark + "\n";
+                                        textReport += " ➥ " + itemObj.remark + "\n";
                                     }
                                 });
                                 textReport += "\n";
                             });
                         } else {
-                            textReport += "✅ *ALL CHECKED ITEMS COMPLIANT*\nNo exceptions or issues noted during Quality Check Sewa.\n";
+                            textReport += "No exceptions or issues noted during Quality Check Sewa.\n";
                         }
                     });
 
@@ -1426,13 +1449,13 @@ async function fetchAndGenerateConsolidatedReport() {
                         textReport += "\n📝 *GENERAL FEEDBACK / OBSERVATIONS:*\n";
                         textReport += "------------------------------------\n";
                         feedbackList.forEach(function(fbText) {
-                            textReport += " • 💬 " + fbText + "\n";
+                            textReport += " • " + fbText + "\n";
                         });
                     }
 
                     textReport += "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n";
                 } else {
-                    // Standard 'visit' mode: Slot -> Category -> Canteen -> Remarks
+                    // Standard 'visit' mode: Slot -> Category -> Canteen -> Remarks (unchanged)
                     const categoriesObj = hierarchy[slotName].categories;
                     const feedbackObj = hierarchy[slotName].feedback;
                     const categories = Object.keys(categoriesObj);
@@ -1491,20 +1514,27 @@ async function fetchAndGenerateConsolidatedReport() {
             });
         }
 
-        outputEl.innerText = textReport;
+        latestConsolidatedPlainText = textReport;
+
+        if (targetModeVal === 'visit_new') {
+            outputEl.innerHTML = renderConsolidatedHtmlPreview(textReport);
+        } else {
+            outputEl.innerText = textReport;
+        }
 
         whatsappBtn.href = "https://api.whatsapp.com/send?text=" + encodeURIComponent(textReport);
         whatsappBtn.style.display = 'inline-flex';
 
     } catch (err) {
         console.error("Error generating consolidated report:", err);
+        latestConsolidatedPlainText = '';
         outputEl.innerText = "Error fetching data: " + err.message;
         whatsappBtn.style.display = 'none';
     }
 }
 
 function copyConsolidatedReport() {
-    const text = document.getElementById('report-output').innerText;
+    const text = latestConsolidatedPlainText || document.getElementById('report-output').innerText;
     if (!text || text.startsWith("Select") || text.startsWith("Fetching")) {
         alert("Please generate the report before copying.");
         return;
